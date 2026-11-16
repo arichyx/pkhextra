@@ -100,6 +100,51 @@ public sealed class Session
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "Library", "Application Support", "PKHeXMac", "Backups");
 
+    /// <summary>每个存档保留最近几份备份。</summary>
+    public static int KeepBackups { get; set; } = 3;
+
+    private static readonly System.Text.RegularExpressions.Regex BackupName =
+        new(@"^(?<name>.+) (?<ts>\d{8}-\d{6})(?<ext>\.[^.]+)$");
+
+    /// <summary>
+    /// 按存档分组（文件名相同算一个存档），每组只留最近 KeepBackups 份。
+    /// 只动“名字 年月日-时分秒.扩展名”这种保存时生成的备份，ROM 原版在子文件夹里，不会碰。
+    /// </summary>
+    public static void PruneBackups()
+    {
+        if (KeepBackups <= 0 || !Directory.Exists(BackupFolder))
+            return;
+        var groups = Directory.EnumerateFiles(BackupFolder)
+            .Select(f => (File: f, M: BackupName.Match(Path.GetFileName(f))))
+            .Where(x => x.M.Success)
+            .GroupBy(x => x.M.Groups["name"].Value + x.M.Groups["ext"].Value);
+        foreach (var g in groups)
+        {
+            foreach (var old in g.OrderByDescending(x => x.M.Groups["ts"].Value).Skip(KeepBackups))
+            {
+                try { File.Delete(old.File); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    /// <summary>所有有宝可梦的位置（改版里原版不认识的种类也算）。</summary>
+    public IEnumerable<(SlotRef Slot, PKM Pk)> AllWithSlots()
+    {
+        for (int i = 0; i < Sav.PartyCount; i++)
+            yield return (SlotRef.Party(i), Sav.GetPartySlotAtIndex(i));
+        for (int b = 0; b < Sav.BoxCount; b++)
+        {
+            for (int i = 0; i < Sav.BoxSlotCount; i++)
+            {
+                var pk = Sav.GetBoxSlotAtIndex(b, i);
+                if (HasMon(pk))
+                    yield return (SlotRef.InBox(b, i), pk);
+            }
+        }
+    }
+
     private Session(SaveFile sav, string path)
     {
         Sav = sav;
@@ -535,6 +580,7 @@ public sealed class Session
             var ext = Path.GetExtension(targetPath);
             backup = Path.Combine(BackupFolder, $"{name} {DateTime.Now:yyyyMMdd-HHmmss}{ext}");
             File.Copy(targetPath, backup, overwrite: true);
+            PruneBackups();
         }
 
         var data = Sav.Write();

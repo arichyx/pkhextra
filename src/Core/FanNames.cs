@@ -44,6 +44,11 @@ public static class FanNames
         ["杂耍"] = "Acrobatics", ["援助力量"] = "Stored Power", ["龙之尾"] = "Dragon Tail", ["压路"] = "Bulldoze",
         ["火焰车"] = "Flame Wheel", ["冰冻风"] = "Icy Wind", ["头槌"] = "Headbutt", ["扫荡拍打"] = "Tail Slap",
         ["酸性炸弹"] = "Acid Spray", ["榨取"] = "Wring Out", ["诈骗"] = "Foul Play",
+        // 改版把原版的一些编号换成了四代招式（龙卷风 → 飞叶风暴 等），或者改了原版招式的名字
+        ["绿叶风暴"] = "Leaf Storm", ["思念头槌"] = "Zen Headbutt", ["种子爆弹"] = "Seed Bomb", ["烈焰驱动"] = "Flare Blitz",
+        ["碎冰飞击"] = "Ice Shard", ["大地力量"] = "Earth Power", ["毒突"] = "Poison Jab", ["吸收"] = "Absorb",
+        ["百万吨吸收"] = "Mega Drain", ["花之舞"] = "Petal Dance", ["龙激鳞"] = "Outrage", ["亿万吨吸收"] = "Giga Drain",
+        ["能量储存"] = "Stockpile", ["空气切割"] = "Air Cutter", ["暴走"] = "Thrash",
     };
 
     private static readonly Lazy<(Dictionary<string, int> Abilities, Dictionary<string, int> Moves)> Ids = new(() =>

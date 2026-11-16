@@ -93,8 +93,21 @@ public sealed class Settings
     /// <summary>最近打开的存档（新的在前）。</summary>
     public List<string> Recent { get; set; } = [];
 
+    /// <summary>每个存档保留最近几份备份。</summary>
+    public int KeepBackups { get; set; } = 3;
+
+    /// <summary>临时文件夹里的（测试用的副本、解压出来的）不是真正在玩的存档，不记。</summary>
+    private static bool IsTemp(string path) =>
+        path.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)
+        || path.StartsWith("/tmp/", StringComparison.Ordinal)
+        || path.StartsWith("/private/tmp/", StringComparison.Ordinal)
+        || path.StartsWith("/var/folders/", StringComparison.Ordinal)
+        || path.StartsWith("/private/var/folders/", StringComparison.Ordinal);
+
     public void AddRecent(string path)
     {
+        if (IsTemp(path))
+            return;
         lock (Recent)
         {
             Recent.RemoveAll(p => string.Equals(p, path, StringComparison.Ordinal));
@@ -107,7 +120,7 @@ public sealed class Settings
     public string[] RecentSnapshot()
     {
         lock (Recent)
-            return [.. Recent];
+            return [.. Recent.Where(p => !IsTemp(p))];
     }
 
     private static readonly string FilePath = Path.Combine(

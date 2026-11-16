@@ -34,7 +34,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BrandMark } from "@/components/brand";
 import { BagView } from "@/views/bag-view";
-import { DeleteDialog, DiscardDialog, QuitDialog, RomAbilityDialog, SaveConfirmDialog, SettingsDialog } from "@/views/dialogs";
+import { DeleteDialog, DiscardDialog, QuitDialog, RomAbilityDialog, RomEditsDialog, SaveConfirmDialog, SettingsDialog } from "@/views/dialogs";
 import { PokemonEditor } from "@/views/pokemon-editor";
 import { StoragePanel } from "@/views/storage-panel";
 import { TrainerView } from "@/views/trainer-view";
@@ -98,6 +98,15 @@ function Sidebar() {
           <span className={cn("size-1.5 shrink-0 rounded-full", dirty ? "bg-warning shadow-[0_0_8px_var(--warning)]" : "bg-success/80")} />
           <span className="truncate">{dirty ? "有修改未保存" : info.fileName}</span>
         </div>
+        {info.rom && (
+          <button
+            type="button"
+            onClick={() => useApp.setState({ romEditsOpen: true })}
+            className="-mt-1 self-start text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            ROM 修改记录
+          </button>
+        )}
       </div>
 
       <nav className="flex flex-col gap-0.5 px-3">
@@ -358,6 +367,7 @@ export default function App() {
       <QuitDialog />
       <DeleteDialog />
       <RomAbilityDialog />
+      <RomEditsDialog />
       <DiscardDialog />
       <SettingsDialog />
       <Toaster position="bottom-right" richColors closeButton />

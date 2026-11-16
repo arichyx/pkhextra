@@ -29,7 +29,13 @@ public sealed class Api
     private readonly Settings _settings = Settings.Load();
     private SpriteLocator _sprites;
 
-    public Api() => _sprites = new SpriteLocator(SpriteLocator.Resolve(_settings.SpriteRoot));
+    public Api()
+    {
+        _sprites = new SpriteLocator(SpriteLocator.Resolve(_settings.SpriteRoot));
+        Session.KeepBackups = _settings.KeepBackups;
+        try { Session.PruneBackups(); }
+        catch (IOException) { }
+    }
 
     public bool Dirty => _s?.Dirty ?? false;
 
@@ -45,6 +51,9 @@ public sealed class Api
         "setSpriteRoot" => SetSpriteRoot(StrOrNull(p, "path")),
         "setRom" => SetRom(Str(p, "path")),
         "patchRomAbility" => PatchRomAbility(Slot(p["slot"]), Int(p, "ability")),
+        "romEdits" => RomEdits(),
+        "revertRomEdit" => RevertRomEdit(Int(p, "species"), Int(p, "slot")),
+        "setKeepBackups" => SetKeepBackups(Int(p, "count")),
         "open" => Open(Str(p, "path")),
         "reload" => Open(Need().FilePath),
         "info" => Info(),
@@ -158,7 +167,17 @@ public sealed class Api
         spriteRoot = _settings.SpriteRoot,
         spriteDir = _sprites.Root,
         backupFolder = Session.BackupFolder,
+        keepBackups = _settings.KeepBackups,
     };
+
+    private object SetKeepBackups(int count)
+    {
+        _settings.KeepBackups = Math.Clamp(count, 1, 99);
+        _settings.Save();
+        Session.KeepBackups = _settings.KeepBackups;
+        Session.PruneBackups();
+        return SettingsDto();
+    }
 
     private object SetSpriteRoot(string? path)
     {
@@ -265,6 +284,13 @@ public sealed class Api
         {
             var rom = h.Rom;
             // 改版用的是老的民间译名，a 是官方译名，搜索时两个都能搜到
+            // 改版的招式：名字本来就是官方译名的不要别名；民间译名查对照表；
+            // 原版编号（≤354）只有属性和原版一样时才借原版的名字（改版把有些编号换成了四代招式，比如龙卷风 → 飞叶风暴）
+            static string? MoveAlias(int id, string name, int type) =>
+                Names.MoveId(name) > 0 ? null
+                : FanNames.Move(name) is var m and > 0 ? Alias(Names.Move(m), name)
+                : id <= 354 && MoveInfo.GetType((ushort)id, EntityContext.Gen3) == type ? Alias(Names.Move(id), name)
+                : null;
             static string? Alias(string official, string name) =>
                 string.IsNullOrWhiteSpace(official) || official == name || official.Contains('#') || official.Trim().All(c => c is '?' or '？' or '-') ? null : official;
             return new
@@ -276,7 +302,7 @@ public sealed class Api
                     a = rom.National(x.Id).Species is var n and > 0 ? Alias(Names.Species(n), x.Name) : null,
                 }),
                 moves = new[] { new { v = 0, t = "(无)", type = -1, a = (string?)null } }
-                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = FanNames.Move(x.Name) is var m and > 0 ? Alias(Names.Move(m), x.Name) : x.Id <= 354 ? Alias(Names.Move(x.Id), x.Name) : null })),
+                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = MoveAlias(x.Id, x.Name, x.Type) })),
                 items = new[] { new { v = 0, t = "(无)", a = (string?)null } }
                     .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name, a = Alias(Names.Item3(x.Id), x.Name) })),
                 balls = src.Balls.Where(x => x.Value > 0).Select(x => new { v = x.Value, t = rom.ItemName(x.Value), sprite = _sprites.Ball(x.Value) }),
@@ -286,7 +312,9 @@ public sealed class Api
                 {
                     v = x.Id,
                     t = x.Name,
-                    a = FanNames.Ability(x.Name) is var n and > 0 ? Alias(Names.Ability(n), x.Name) : x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null,
+                    a = Names.AbilityId(x.Name) > 0 ? null
+                        : FanNames.Ability(x.Name) is var n and > 0 ? Alias(Names.Ability(n), x.Name)
+                        : x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null,
                 }),
             };
         }
@@ -774,6 +802,69 @@ public sealed class Api
         return new { outdated = Path.TrimEndingDirectorySeparator(latest) != Path.TrimEndingDirectorySeparator(mine) };
     }
 
+    /// <summary>改 ROM 前：模拟器开着这个游戏就不能改。</summary>
+    private static void NeedRomClosed(Session s, Gen3Hack h)
+    {
+        var rom = DeSmuMEMonitor.Check(h.Rom.FilePath, 200);
+        var sav = DeSmuMEMonitor.Check(s.FilePath, 200);
+        if (rom.Running && rom.HoldsThisSave || sav.IsPlayingThisSave)
+            throw new ApiError($"{(sav.IsPlayingThisSave ? sav.Name : rom.Name)} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。");
+    }
+
+    /// <summary>三代改版：ROM 里改过的特性（和原版备份比）。</summary>
+    private object RomEdits()
+    {
+        var s = Need();
+        if (s.Hack is not { } h)
+            return new { edits = Array.Empty<object>() };
+        var rom = h.Rom;
+        var mons = s.AllWithSlots().Select(x => x.Pk).ToList();
+        var backup = rom.OriginalBackupPath(Session.BackupFolder);
+        return new
+        {
+            rom = rom.FilePath,
+            backup = File.Exists(backup) ? backup : null,
+            edits = rom.AbilityEdits(Session.BackupFolder).Select(e => new
+            {
+                species = e.Species,
+                speciesName = rom.SpeciesName(e.Species),
+                slot = e.Slot,
+                fromName = e.From == 0 ? "（没有）" : rom.AbilityName(e.From),
+                toName = e.To == 0 ? "（没有）" : rom.AbilityName(e.To),
+                // 存档里正在用这个特性的
+                inUse = mons.Count(pk => Gen3Hack.SpeciesOf(pk) == e.Species && h.AbilityIndex(pk) == e.Slot - 1),
+            }),
+        };
+    }
+
+    /// <summary>
+    /// 撤回一个 ROM 特性修改。第二特性撤回后这个种类如果只剩一个特性，
+    /// 存档里用第二特性的要改回第一特性（不然游戏里会变成没有特性），需要保存存档。
+    /// </summary>
+    private object RevertRomEdit(int species, int slot)
+    {
+        var s = NeedEditable();
+        var h = s.Hack ?? throw new ApiError("只有三代改版游戏才会改 ROM");
+        NeedRomClosed(s, h);
+        try { h.Rom.RevertAbility(species, slot, Session.BackupFolder); }
+        catch (InvalidOperationException ex) { throw new ApiError(ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError("改 ROM 失败：" + ex.Message); }
+        int fixedCount = 0;
+        if (slot == 2 && !h.Rom.HasSecondAbility(species))
+        {
+            foreach (var (at, pk) in s.AllWithSlots().ToList())
+            {
+                if (Gen3Hack.SpeciesOf(pk) != species || pk is not PK3 { AbilityBit: true } p3)
+                    continue;
+                p3.AbilityBit = false;
+                p3.RefreshChecksum();
+                s.Set(at, p3);
+                fixedCount++;
+            }
+        }
+        return new { fixedCount };
+    }
+
     /// <summary>三代改版：把 ROM 里这个种类的第二特性改成 ability，再让这只用第二特性。</summary>
     private object PatchRomAbility(SlotRef slot, int ability)
     {
@@ -781,9 +872,7 @@ public sealed class Api
         var h = s.Hack ?? throw new ApiError("只有三代改版游戏才需要改 ROM");
         if (s.IsEmpty(slot))
             throw new ApiError("这个位置是空的");
-        var emu = DeSmuMEMonitor.Check(h.Rom.FilePath, 200);
-        if (emu.Running && emu.HoldsThisSave || DeSmuMEMonitor.Check(s.FilePath, 200).IsPlayingThisSave)
-            throw new ApiError($"{emu.Name} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。");
+        NeedRomClosed(s, h);
         var pk = s.Get(slot);
         var sp = Gen3Hack.SpeciesOf(pk);
         string? backup = null;

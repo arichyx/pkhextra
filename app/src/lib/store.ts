@@ -8,6 +8,7 @@ import {
   type EmptyDetail,
   type EmulatorStatus,
   type Lists,
+  type RomEdit,
   type SaveInfo,
   type SaveResult,
   type Slot,
@@ -35,6 +36,8 @@ interface AppState {
   saveConfirm: { message: string; path?: string; thenQuit?: boolean } | null;
   quitPrompt: boolean;
   settingsOpen: boolean;
+  /** ROM 修改记录对话框 */
+  romEditsOpen: boolean;
   /** 等用户确认删除的格子 */
   deleteAsk: { slot: Slot; name: string } | null;
   /** 三代改版换成种类没有的特性：要改 ROM，先确认 */
@@ -59,6 +62,7 @@ export const useApp = create<AppState>(() => ({
   saveConfirm: null,
   quitPrompt: false,
   settingsOpen: false,
+  romEditsOpen: false,
   deleteAsk: null,
   romAbilityAsk: null,
   discardAsk: null,
@@ -272,10 +276,38 @@ export async function patchRomAbility(slot: Slot, ability: number) {
     await refreshStorage();
     toast.success(`特性改成了${r.detail.abilityName ?? ""}`, {
       description: r.backup ? "原版 ROM 已备份到“存档备份”文件夹。" : undefined,
+      action: { label: "ROM 修改记录", onClick: () => useApp.setState({ romEditsOpen: true }) },
     });
   } catch (e) {
     fail(e);
     await refreshDetail();
+  }
+}
+
+/** 撤回一个 ROM 特性修改。返回是否成功。 */
+export async function revertRomEdit(e: RomEdit): Promise<boolean> {
+  try {
+    const r = await rpc<{ fixedCount: number }>("revertRomEdit", { species: e.species, slot: e.slot });
+    await refreshStorage();
+    await refreshDetail();
+    toast.success(`${e.speciesName}的第 ${e.slot} 个特性改回了${e.fromName}`, {
+      description:
+        r.fixedCount > 0
+          ? `存档里有 ${r.fixedCount} 只${e.speciesName}原来用的是第 2 个特性，已经改回第 1 个，记得保存存档。`
+          : undefined,
+    });
+    return true;
+  } catch (err) {
+    fail(err);
+    return false;
+  }
+}
+
+export async function setKeepBackups(count: number) {
+  try {
+    await applySettings(await rpc<AppSettings>("setKeepBackups", { count }));
+  } catch (e) {
+    fail(e);
   }
 }
 

@@ -593,23 +593,92 @@ public sealed class Gen3Rom
     /// 这里直接改 .gba 文件：把这个种类的第二特性改成 ability。第一次改之前先把原版 ROM 备份到 backupFolder。
     /// 返回备份文件的路径。
     /// </summary>
-    public string PatchSecondAbility(int species, int ability, string backupFolder)
+    public string? PatchSecondAbility(int species, int ability, string backupRoot)
     {
         if (!IsValidSpecies(species))
             throw new InvalidOperationException("没有这个种类");
         if (!IsValidAbility(ability))
             throw new InvalidOperationException("没有这个特性");
-        Directory.CreateDirectory(backupFolder);
-        var backup = Path.Combine(backupFolder, $"{Path.GetFileNameWithoutExtension(FilePath)}（改特性前的原版）.gba");
+        string? created = null;
+        var backup = OriginalBackupPath(backupRoot);
         if (!File.Exists(backup))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
             File.Copy(FilePath, backup);
+            created = backup;
+        }
+        WritePersonalByte(species * PersonalSize + 23, (byte)ability);
+        return created;
+    }
+
+    /// <summary>
+    /// 原版 ROM 的备份（第一次改 ROM 前复制的），放在备份文件夹的“ROM 原版”里，不会被自动清理。
+    /// 以前的版本放在备份文件夹根目录，找到就挪过去。
+    /// </summary>
+    public string OriginalBackupPath(string backupRoot)
+    {
+        var path = Path.Combine(backupRoot, "ROM 原版", Path.GetFileName(FilePath));
+        var legacy = Path.Combine(backupRoot, $"{Path.GetFileNameWithoutExtension(FilePath)}（改特性前的原版）.gba");
+        if (!File.Exists(path) && File.Exists(legacy))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Move(legacy, path);
+        }
+        return path;
+    }
+
+    /// <summary>ROM 里改过的一个特性：种类、第几个特性（1/2）、原来的、现在的。</summary>
+    public sealed record AbilityEdit(int Species, int Slot, int From, int To);
+
+    /// <summary>和原版备份比，列出改过的特性。没有备份（或备份不是这个 ROM）就是没改过。</summary>
+    public List<AbilityEdit> AbilityEdits(string backupRoot)
+    {
+        var edits = new List<AbilityEdit>();
+        var backup = OriginalBackupPath(backupRoot);
+        if (!File.Exists(backup) || new FileInfo(backup).Length != new FileInfo(FilePath).Length)
+            return edits;
+        var orig = ReadFile(backup, _personalOffset, _personal.Length);
+        for (int sp = 1; sp < SpeciesCount; sp++)
+        {
+            for (int slot = 1; slot <= 2; slot++)
+            {
+                int i = sp * PersonalSize + 21 + slot;
+                if (orig[i] != _personal[i])
+                    edits.Add(new AbilityEdit(sp, slot, orig[i], _personal[i]));
+            }
+        }
+        return edits;
+    }
+
+    /// <summary>把一个特性改回原版备份里的值。</summary>
+    public void RevertAbility(int species, int slot, string backupRoot)
+    {
+        if (!IsValidSpecies(species) || slot is not (1 or 2))
+            throw new InvalidOperationException("没有这个修改");
+        var backup = OriginalBackupPath(backupRoot);
+        if (!File.Exists(backup))
+            throw new InvalidOperationException("找不到原版 ROM 的备份");
+        int i = species * PersonalSize + 21 + slot;
+        WritePersonalByte(i, ReadFile(backup, _personalOffset + i, 1)[0]);
+    }
+
+    private void WritePersonalByte(int index, byte value)
+    {
         using (var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Write, FileShare.Read))
         {
-            fs.Position = _personalOffset + species * PersonalSize + 23;
-            fs.WriteByte((byte)ability);
+            fs.Position = _personalOffset + index;
+            fs.WriteByte(value);
         }
-        _personal[species * PersonalSize + 23] = (byte)ability;
-        return backup;
+        _personal[index] = value;
+    }
+
+    private static byte[] ReadFile(string path, long offset, int length)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        fs.Position = offset;
+        var buf = new byte[length];
+        fs.ReadExactly(buf);
+        return buf;
     }
 
     public string AbilityName(int id) => id == 0 ? "—" : _abilities.TryGetValue(id, out var n) ? n : $"特性#{id}";

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -16,7 +16,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
-import { deletePokemon, fail, patchRomAbility, save, setSpriteRoot, useApp } from "@/lib/store";
+import { NumberInput } from "@/components/number-input";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { rpc, type RomEdit } from "@/lib/api";
+import { deletePokemon, fail, patchRomAbility, revertRomEdit, save, setKeepBackups, setSpriteRoot, useApp } from "@/lib/store";
 
 /** DeSmuME 正在用这个存档运行游戏时，保存前确认一下。 */
 export function SaveConfirmDialog() {
@@ -193,6 +196,79 @@ export function RomAbilityDialog() {
   );
 }
 
+/** 三代改版：ROM 里改过的特性，可以一条一条撤回。 */
+export function RomEditsDialog() {
+  const open = useApp((s) => s.romEditsOpen);
+  const romName = useApp((s) => s.info?.rom?.name);
+  const [edits, setEdits] = useState<RomEdit[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = () =>
+    rpc<{ edits: RomEdit[] }>("romEdits")
+      .then((r) => setEdits(r.edits))
+      .catch((e) => {
+        fail(e);
+        setEdits([]);
+      });
+
+  useEffect(() => {
+    if (open) void load();
+    else setEdits(null);
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => useApp.setState({ romEditsOpen: o })}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>ROM 修改记录</DialogTitle>
+          <DialogDescription>
+            {romName ?? "ROM"} 和原版比改过的地方。撤回就改回原版的特性（要先在模拟器里关闭游戏）。
+          </DialogDescription>
+        </DialogHeader>
+        {edits && edits.length === 0 ? (
+          <Empty className="py-8">
+            <EmptyHeader>
+              <EmptyTitle>ROM 没有改过</EmptyTitle>
+              <EmptyDescription>在特性里选了“要改 ROM”的特性后，修改会列在这里。</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {(edits ?? []).map((e) => {
+              const key = `${e.species}-${e.slot}`;
+              return (
+                <div key={key} className="flex items-center gap-3 rounded-xl border border-border/60 bg-white/[0.02] px-3.5 py-2.5">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-sm font-medium">
+                      {e.speciesName} · 第 {e.slot} 个特性
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      原来 {e.fromName} → 现在 <span className="text-foreground">{e.toName}</span>
+                      {e.inUse > 0 && ` · 存档里有 ${e.inUse} 只在用`}
+                    </span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={async () => {
+                      setBusy(key);
+                      if (await revertRomEdit(e)) await load();
+                      setBusy(null);
+                    }}
+                  >
+                    撤回
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function SettingsDialog() {
   const open = useApp((s) => s.settingsOpen);
   const settings = useApp((s) => s.settings);
@@ -258,7 +334,20 @@ export function SettingsDialog() {
                 在访达中显示
               </Button>
             </div>
-            <FieldDescription>每次保存前，都会把原来的存档复制一份到这里。</FieldDescription>
+            <FieldDescription>每次保存前，都会把原来的存档复制一份到这里。改 ROM 前的原版 ROM 放在里面的“ROM 原版”文件夹，不会被清理。</FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="keep-backups" className="flex-1">
+              每个存档保留最近几份备份
+            </FieldLabel>
+            <NumberInput
+              id="keep-backups"
+              className="w-20"
+              min={1}
+              max={99}
+              value={settings?.keepBackups ?? 3}
+              onCommit={(v) => void setKeepBackups(v)}
+            />
           </Field>
         </FieldGroup>
       </DialogContent>

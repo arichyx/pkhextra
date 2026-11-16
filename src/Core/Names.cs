@@ -66,6 +66,25 @@ public static class Names
         return (uint)item < (uint)_items3.Length && !string.IsNullOrWhiteSpace(_items3[item]) ? _items3[item] : $"道具#{item}";
     }
 
+    private static Dictionary<string, int>? _moveIds, _abilityIds;
+
+    /// <summary>官方译名对应的招式编号（名字不是官方译名就是 0）。</summary>
+    public static int MoveId(string name) => (_moveIds ??= IndexOf(S.movelist)).GetValueOrDefault(name);
+
+    /// <summary>官方译名对应的特性编号（名字不是官方译名就是 0）。</summary>
+    public static int AbilityId(string name) => (_abilityIds ??= IndexOf(S.abilitylist)).GetValueOrDefault(name);
+
+    private static Dictionary<string, int> IndexOf(string[] names)
+    {
+        var d = new Dictionary<string, int>();
+        for (int i = 1; i < names.Length; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(names[i]))
+                d.TryAdd(names[i], i);
+        }
+        return d;
+    }
+
     public static string Ability(int ability) =>
         (uint)ability < S.Ability.Count ? S.Ability[ability] : $"特性#{ability}";
 

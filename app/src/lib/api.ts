@@ -17,6 +17,20 @@ export interface AppSettings {
   spriteRoot?: string;
   spriteDir?: string;
   backupFolder: string;
+  /** 每个存档保留最近几份备份 */
+  keepBackups: number;
+}
+
+/** 三代改版：ROM 里改过的一个特性 */
+export interface RomEdit {
+  species: number;
+  speciesName: string;
+  /** 第几个特性（1 或 2） */
+  slot: number;
+  fromName: string;
+  toName: string;
+  /** 存档里正在用这个特性的数量 */
+  inUse: number;
 }
 
 export interface SaveInfo {
