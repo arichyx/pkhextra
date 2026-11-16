@@ -297,12 +297,14 @@ public sealed class Api
         {
             var rom = h.Rom;
             // 改版用的是老的民间译名，a 是官方译名，搜索时两个都能搜到
-            // 改版的招式：名字本来就是官方译名的不要别名；民间译名查对照表；
-            // 原版编号（≤354）只有属性和原版一样时才借原版的名字（改版把有些编号换成了四代招式，比如龙卷风 → 飞叶风暴）
-            static string? MoveAlias(int id, string name, int type) =>
-                Names.MoveId(name) > 0 ? null
-                : FanNames.Move(name) is var m and > 0 ? Alias(Names.Move(m), name)
-                : id <= 354 && MoveInfo.GetType((ushort)id, EntityContext.Gen3) == type ? Alias(Names.Move(id), name)
+            // 改版的招式：
+            // 1. 民间译名对照表优先（属性要对得上）。有的民间译名正好是另一个招式的官方译名，比如改版的“报复”是以牙还牙
+            // 2. 名字本来就是官方译名的不要别名
+            // 3. 原版编号只有效果和属性都还是原版的时候才借原版的名字（改版把有些编号换成了别的招式）
+            string? MoveAlias(int id, string name, int type) =>
+                FanNames.Move(name) is var m and > 0 && MoveInfo.GetType((ushort)m, EntityContext.Gen5) == type ? Alias(Names.Move(m), name)
+                : Names.MoveId(name) > 0 ? null
+                : rom.IsVanillaMove(id) ? Alias(Names.Move(id), name)
                 : null;
             static string? Alias(string official, string name) =>
                 string.IsNullOrWhiteSpace(official) || official == name || official.Contains('#') || official.Trim().All(c => c is '?' or '？' or '-') ? null : official;

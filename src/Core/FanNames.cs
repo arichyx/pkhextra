@@ -5,8 +5,9 @@ namespace PKHeXMac.Core;
 /// <summary>
 /// 早期民间汉化（口袋群星等，GBA 中文改版常用）的特性、招式译名 → 官方编号。
 /// 只收录和官方译名不一样的，用来让搜索官方译名时也能找到（搜“唱反调”找到“性情乖僻”）。
-/// 用英文名对照，每一条都按 ROM 里的威力/属性/PP、拥有这个特性的种类核对过；
-/// 对不上任何官方招式的（改版作者自创的）不收。
+/// 用英文名对照。招式按 ROM 里的效果/威力/属性/命中/PP 和原版（pret/pokeemerald）、
+/// 官方数据（pokeemerald-expansion）逐条核对过；特性按拥有它的种类核对。
+/// 对不上任何官方招式的（改版作者自创的，比如暗影之刃、激涛驱动）不收。
 /// </summary>
 public static class FanNames
 {
@@ -48,7 +49,12 @@ public static class FanNames
         ["绿叶风暴"] = "Leaf Storm", ["思念头槌"] = "Zen Headbutt", ["种子爆弹"] = "Seed Bomb", ["烈焰驱动"] = "Flare Blitz",
         ["碎冰飞击"] = "Ice Shard", ["大地力量"] = "Earth Power", ["毒突"] = "Poison Jab", ["吸收"] = "Absorb",
         ["百万吨吸收"] = "Mega Drain", ["花之舞"] = "Petal Dance", ["龙激鳞"] = "Outrage", ["亿万吨吸收"] = "Giga Drain",
-        ["能量储存"] = "Stockpile", ["空气切割"] = "Air Cutter", ["暴走"] = "Thrash",
+        ["能量储存"] = "Stockpile", ["暴走"] = "Thrash",
+        ["空气切割"] = "Air Slash", ["龙星群"] = "Draco Meteor", ["阴谋"] = "Nasty Plot", ["寻衅"] = "Torment",
+        ["液态尾巴"] = "Aqua Tail", ["狂野迅雷"] = "Wild Charge", ["攀瀑术"] = "Waterfall", ["针刺臂膀"] = "Needle Arm",
+        ["高压电击"] = "Volt Tackle", ["忍耐"] = "Endure",
+        // 民间译名和官方译名交叉了：改版的“复仇”是官方的报复，“报复”是官方的以牙还牙
+        ["复仇"] = "Revenge", ["报复"] = "Payback",
     };
 
     private static readonly Lazy<(Dictionary<string, int> Abilities, Dictionary<string, int> Moves)> Ids = new(() =>

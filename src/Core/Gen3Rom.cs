@@ -216,6 +216,18 @@ public sealed class Gen3Rom
     private readonly string[] _moves;
     private readonly byte[] _moveType;
     private readonly byte[] _movePP;
+    private readonly byte[] _moveEffect;
+
+    /// <summary>原版绿宝石 1–354 号招式的效果编号（pret/pokeemerald 的 battle_moves.h）。</summary>
+    private static readonly byte[] VanillaMoveEffects = Convert.FromHexString(
+        "00002B1D1D002204050600002627320095001C9B2A0000962C002D1F171F001D2600062A301BC613024D1D131F121C01" +
+        "3182564504042E00000005054C464450000030C45957000303540D2B974243011B14292A060643980093269B214C4801" +
+        "0A3467519957523B10200B6C17310B9C332319412F1A530907000602021F04002A11911D4636179D2D4308421D03014B" +
+        "39464C01175855332B071D2C251F1F0A1E24282B4F305F68696A5E6B7D5C6D635D2B3C6364056F673C11318E02494970" +
+        "06716272466F1D5E1B7303743A7565769D06778A6A786166797A7B7C5B7D7E4C00067F5A808118458B4E848586872B92" +
+        "888948908F678C4894452A9A9E9FA0A1A204A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBFC0C1" +
+        "C2C3C59B1DD53548473AC7C8C975962000CA4550508B96CB663E2BCC71468C3E01CDCEBE4C1196CF2A26491D111D336A" +
+        "0A0050D09B46D169C611D2D32BD41D114C94CC");
     private readonly Dictionary<int, string> _abilities;
     private readonly string?[] _items;
     private readonly ushort[][]? _learnsets; // 每项：等级 << 9 | 招式
@@ -345,11 +357,13 @@ public sealed class Gen3Rom
         _moves = [.. moves];
         _moveType = new byte[MoveCount];
         _movePP = new byte[MoveCount];
+        _moveEffect = new byte[MoveCount];
         for (int i = 1; i < MoveCount; i++)
         {
             var d = Slice(rom, moveData + i * 12, 12);
             if (d.Length < 12)
                 break;
+            _moveEffect[i] = d[0];
             _moveType[i] = d[2];
             _movePP[i] = d[4];
         }
@@ -694,6 +708,15 @@ public sealed class Gen3Rom
         int pp = _movePP[move];
         return pp + pp * Math.Clamp(ppUps, 0, 3) / 5;
     }
+
+    /// <summary>
+    /// 这个编号还是原版的那个招式：效果和属性都和原版一样。
+    /// 改版会把原版编号换成别的招式（龙卷风 → 飞叶风暴；无理取闹 → 诡计，同属性但效果不同），这时为 false。
+    /// </summary>
+    public bool IsVanillaMove(int move) =>
+        move > 0 && move < VanillaMoveEffects.Length && move < MoveCount
+        && _moveEffect[move] == VanillaMoveEffects[move]
+        && MoveType(move) == MoveInfo.GetType((ushort)move, EntityContext.Gen3);
 
     public IEnumerable<(int Id, string Name, int Type)> AllMoves() =>
         Enumerable.Range(1, MoveCount - 1).Select(i => (i, _moves[i], MoveType(i)));
