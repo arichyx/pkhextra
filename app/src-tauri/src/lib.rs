@@ -19,6 +19,10 @@ struct Sidecar {
     stdin: ChildStdin,
     pending: Pending,
     alive: Arc<AtomicBool>,
+    /// 主动换掉的（开发时换新版后台）：退出时不通知前端
+    retired: Arc<AtomicBool>,
+    /// 开发时：启动时 PKHEX_SIDECAR 实际指向的文件
+    dev_target: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -31,10 +35,16 @@ struct Bridge {
     force_quit: AtomicBool,
 }
 
+/// 开发时 PKHEX_SIDECAR 现在指向的文件（dev.sh 编译新版后台后会把 current 链接换到新目录）。
+fn dev_target() -> Option<PathBuf> {
+    std::env::var("PKHEX_SIDECAR").ok().map(|p| std::fs::canonicalize(&p).unwrap_or_else(|_| PathBuf::from(p)))
+}
+
 /// 找后台进程：开发时可以用 PKHEX_SIDECAR 指向 .dll 或可执行文件；
 /// 打包后它就在主程序旁边（Contents/MacOS/pkhex-sidecar）。
 fn sidecar_command() -> Result<Command, String> {
-    if let Ok(path) = std::env::var("PKHEX_SIDECAR") {
+    if let Some(path) = dev_target() {
+        let path = path.to_string_lossy().into_owned(); // 用实际路径，换新版时旧进程不受影响
         if path.ends_with(".dll") {
             let mut cmd = Command::new("dotnet");
             cmd.arg(path);
@@ -62,8 +72,9 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
     let stdout = child.stdout.take().ok_or("没有 stdout")?;
     let pending: Pending = Arc::default();
     let alive = Arc::new(AtomicBool::new(true));
+    let retired = Arc::new(AtomicBool::new(false));
 
-    let (p, a, app) = (pending.clone(), alive.clone(), app.clone());
+    let (p, a, r, app) = (pending.clone(), alive.clone(), retired.clone(), app.clone());
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
@@ -71,7 +82,9 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
                 eprintln!("[sidecar] 看不懂的输出：{line}");
                 continue;
             };
-            if let Some(d) = msg.get("dirty").and_then(Value::as_bool) {
+            if let Some(d) = msg.get("dirty").and_then(Value::as_bool)
+                && !r.load(Ordering::SeqCst)
+            {
                 dirty.store(d, Ordering::SeqCst);
             }
             let Some(id) = msg.get("id").and_then(Value::as_u64) else { continue };
@@ -81,14 +94,16 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
         }
         // 进程没了：所有等待中的请求都报错
         a.store(false, Ordering::SeqCst);
-        dirty.store(false, Ordering::SeqCst);
         for (_, tx) in p.lock().unwrap().drain() {
             let _ = tx.send(json!({ "error": { "message": "后台进程意外退出了" } }));
         }
-        let _ = app.emit("sidecar-exit", ());
+        if !r.load(Ordering::SeqCst) {
+            dirty.store(false, Ordering::SeqCst);
+            let _ = app.emit("sidecar-exit", ());
+        }
     });
 
-    Ok(Sidecar { child, stdin, pending, alive })
+    Ok(Sidecar { child, stdin, pending, alive, retired, dev_target: dev_target() })
 }
 
 /// 前端唯一的入口：rpc("open", {path})。返回原样的响应 {result | error, dirty}。
@@ -98,9 +113,13 @@ async fn rpc(app: AppHandle, bridge: tauri::State<'_, Bridge>, method: String, p
     let (tx, rx) = oneshot::channel();
     {
         let mut guard = bridge.sidecar.lock().unwrap();
-        if guard.as_ref().is_none_or(|s| !s.alive.load(Ordering::SeqCst)) {
+        // 开发时编译了新版后台：在打开存档时换上（这时没有没保存的修改）
+        let outdated = method == "open" && guard.as_ref().is_some_and(|s| s.dev_target.is_some() && s.dev_target != dev_target());
+        if outdated || guard.as_ref().is_none_or(|s| !s.alive.load(Ordering::SeqCst)) {
             if let Some(mut old) = guard.take() {
+                old.retired.store(true, Ordering::SeqCst);
                 let _ = old.child.kill();
+                let _ = old.child.wait();
             }
             *guard = Some(spawn(&app, bridge.dirty.clone())?);
         }

@@ -103,24 +103,42 @@ export async function setSpriteRoot(path: string | null) {
 
 export async function openSave(path: string) {
   try {
-    const info = await rpc<SaveInfo>("open", { path });
-    const lists = await rpc<Lists>("lists");
-    lists.species.sort((a, b) => a.v - b.v); // 种类按图鉴编号排
-    set((st) => ({
-      info,
-      lists,
-      box: info.currentBox,
-      view: st.info ? st.view : "pokemon",
-      selected: null,
-      detail: null,
-      storage: null,
-      epoch: st.epoch + 1,
-    }));
-    await refreshStorage();
-    await select({ party: true, box: 0, index: 0 });
+    await showSave(await rpc<SaveInfo>("open", { path }));
   } catch (e) {
     fail(e);
   }
+}
+
+/** 开发时页面刷新了，但后台进程里的存档还开着（可能有没保存的修改）：接着显示它。 */
+export async function restoreSession() {
+  let info: SaveInfo;
+  try {
+    info = await rpc<SaveInfo>("info");
+  } catch {
+    return; // 没有打开的存档
+  }
+  try {
+    await showSave(info);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+async function showSave(info: SaveInfo) {
+  const lists = await rpc<Lists>("lists");
+  lists.species.sort((a, b) => a.v - b.v); // 种类按图鉴编号排
+  set((st) => ({
+    info,
+    lists,
+    box: info.currentBox,
+    view: st.info ? st.view : "pokemon",
+    selected: null,
+    detail: null,
+    storage: null,
+    epoch: st.epoch + 1,
+  }));
+  await refreshStorage();
+  await select({ party: true, box: 0, index: 0 });
 }
 
 /** 三代改版：选对应的 ROM（.gba），种类、招式等按 ROM 里的数据显示。 */

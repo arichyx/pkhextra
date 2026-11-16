@@ -39,7 +39,7 @@ import { PokemonEditor } from "@/views/pokemon-editor";
 import { StoragePanel } from "@/views/storage-panel";
 import { TrainerView } from "@/views/trainer-view";
 import { WelcomeView, pickAndOpen } from "@/views/welcome-view";
-import { closeSave, guardDirty, importPokemon, loadSettings, openSave, pollEmulator, reloadSave, save, setRom, useApp, type View } from "@/lib/store";
+import { closeSave, guardDirty, importPokemon, loadSettings, openSave, pollEmulator, reloadSave, restoreSession, save, setRom, useApp, type View } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const NAV: { id: View; label: string; icon: typeof BoxesIcon; hint: string }[] = [
@@ -260,7 +260,7 @@ function useGlobalEffects() {
   const [dropping, setDropping] = useState(false);
 
   useEffect(() => {
-    void loadSettings();
+    void loadSettings().then(restoreSession);
     const un = [
       listen("quit-requested", () => useApp.setState({ quitPrompt: true })),
       listen("sidecar-exit", () => {
