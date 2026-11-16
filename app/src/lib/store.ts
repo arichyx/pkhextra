@@ -37,6 +37,8 @@ interface AppState {
   settingsOpen: boolean;
   /** 等用户确认删除的格子 */
   deleteAsk: { slot: Slot; name: string } | null;
+  /** 三代改版换成种类没有的特性：要改 ROM，先确认 */
+  romAbilityAsk: { slot: Slot; ability: number; abilityName: string; speciesName: string; replaced: string | null } | null;
   /** 有没保存的修改，等用户确认是否放弃 */
   discardAsk: (() => Promise<void> | void) | null;
   /** 每次存档内容整体变化（打开、保存、整体操作）时 +1，各页面据此重新拉数据 */
@@ -58,6 +60,7 @@ export const useApp = create<AppState>(() => ({
   quitPrompt: false,
   settingsOpen: false,
   deleteAsk: null,
+  romAbilityAsk: null,
   discardAsk: null,
   epoch: 0,
 }));
@@ -240,6 +243,21 @@ export async function edit(field: string, value?: unknown, index?: number) {
   } catch (e) {
     fail(e);
     await refreshDetail(); // 把界面恢复成实际的值
+  }
+}
+
+/** 三代改版：改 ROM 里这个种类的第二特性，再让这只用第二特性。 */
+export async function patchRomAbility(slot: Slot, ability: number) {
+  try {
+    const r = await rpc<{ detail: Detail; backup?: string }>("patchRomAbility", { slot, ability });
+    if (sameSlot(get().selected, slot)) applyDetail(r.detail);
+    await refreshStorage();
+    toast.success(`特性改成了${r.detail.abilityName ?? ""}`, {
+      description: r.backup ? "原版 ROM 已备份到“存档备份”文件夹。" : undefined,
+    });
+  } catch (e) {
+    fail(e);
+    await refreshDetail();
   }
 }
 

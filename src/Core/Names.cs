@@ -35,6 +35,15 @@ public static class Names
     public static string Move(int move) =>
         (uint)move < S.Move.Count ? S.Move[move] : $"招式#{move}";
 
+    private static string[]? _items3;
+
+    /// <summary>三代的道具编号和后来的不一样，名字要用三代的表。</summary>
+    public static string Item3(int item)
+    {
+        _items3 ??= GameInfo.Strings.GetItemStrings(EntityContext.Gen3, GameVersion.E).ToArray();
+        return (uint)item < (uint)_items3.Length && !string.IsNullOrWhiteSpace(_items3[item]) ? _items3[item] : $"道具#{item}";
+    }
+
     public static string Ability(int ability) =>
         (uint)ability < S.Ability.Count ? S.Ability[ability] : $"特性#{ability}";
 

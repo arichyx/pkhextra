@@ -212,6 +212,7 @@ public sealed class Gen3Rom
 
     private readonly string?[] _species;
     private readonly byte[] _personal;
+    private readonly int _personalOffset;
     private readonly string[] _moves;
     private readonly byte[] _moveType;
     private readonly byte[] _movePP;
@@ -319,6 +320,7 @@ public sealed class Gen3Rom
             species.Add(Gen3ChineseText.Decode(e));
         }
         SpeciesCount = species.Count;
+        _personalOffset = personal;
         _personal = Slice(rom, personal, SpeciesCount * PersonalSize).ToArray();
         if (_personal.Length < SpeciesCount * PersonalSize)
             throw new InvalidDataException("种类数据表不完整");
@@ -577,6 +579,37 @@ public sealed class Gen3Rom
     {
         var p = Personal(species);
         return p[23] != 0 && p[23] != p[22];
+    }
+
+    public IEnumerable<(int Id, string Name)> AllAbilities() =>
+        _abilities.Where(kv => kv.Key is > 0 and <= 255 && !kv.Value.All(c => c is '-' or '?' or Gen3ChineseText.Unknown or ' '))
+            .OrderBy(kv => kv.Key)
+            .Select(kv => (kv.Key, kv.Value));
+
+    public bool IsValidAbility(int id) => id is > 0 and <= 255 && _abilities.ContainsKey(id);
+
+    /// <summary>
+    /// 三代存档只记“第几个特性”，具体特性写在 ROM 的种类数据里。
+    /// 这里直接改 .gba 文件：把这个种类的第二特性改成 ability。第一次改之前先把原版 ROM 备份到 backupFolder。
+    /// 返回备份文件的路径。
+    /// </summary>
+    public string PatchSecondAbility(int species, int ability, string backupFolder)
+    {
+        if (!IsValidSpecies(species))
+            throw new InvalidOperationException("没有这个种类");
+        if (!IsValidAbility(ability))
+            throw new InvalidOperationException("没有这个特性");
+        Directory.CreateDirectory(backupFolder);
+        var backup = Path.Combine(backupFolder, $"{Path.GetFileNameWithoutExtension(FilePath)}（改特性前的原版）.gba");
+        if (!File.Exists(backup))
+            File.Copy(FilePath, backup);
+        using (var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            fs.Position = _personalOffset + species * PersonalSize + 23;
+            fs.WriteByte((byte)ability);
+        }
+        _personal[species * PersonalSize + 23] = (byte)ability;
+        return backup;
     }
 
     public string AbilityName(int id) => id == 0 ? "—" : _abilities.TryGetValue(id, out var n) ? n : $"特性#{id}";

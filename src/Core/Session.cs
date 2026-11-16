@@ -75,7 +75,7 @@ public sealed class Session
 
     public string SpeciesName(PKM pk) => Hack?.SpeciesName(pk) ?? (pk.IsEgg ? "蛋" : Names.Species(pk.Species));
 
-    public string ItemName(int item) => Hack?.Rom.ItemName(item) ?? Names.Item(item);
+    public string ItemName(int item) => Hack?.Rom.ItemName(item) ?? (Sav.Generation == 3 ? Names.Item3(item) : Names.Item(item));
 
     /// <summary>
     /// PKHeX 写队伍时，种类换算成 0 的（改版新加的种类）会被当成空位，把队伍数量改小。改版存档写完再改回来。

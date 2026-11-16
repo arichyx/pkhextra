@@ -43,6 +43,7 @@ public sealed class Api
         "settings" => SettingsDto(),
         "setSpriteRoot" => SetSpriteRoot(StrOrNull(p, "path")),
         "setRom" => SetRom(Str(p, "path")),
+        "patchRomAbility" => PatchRomAbility(Slot(p["slot"]), Int(p, "ability")),
         "open" => Open(Str(p, "path")),
         "reload" => Open(Need().FilePath),
         "info" => Info(),
@@ -262,17 +263,25 @@ public sealed class Api
         if (_s.Hack is { } h)
         {
             var rom = h.Rom;
+            // 改版用的是老的民间译名，a 是官方译名，搜索时两个都能搜到
+            static string? Alias(string official, string name) =>
+                string.IsNullOrWhiteSpace(official) || official == name || official.StartsWith('#') || official.Contains('#') ? null : official;
             return new
             {
-                species = rom.AllSpecies().Select(x => new { v = x.Id, t = x.Name }),
-                moves = new[] { new { v = 0, t = "(无)", type = -1 } }
-                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type })),
-                items = new[] { new { v = 0, t = "(无)" } }
-                    .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name })),
+                species = rom.AllSpecies().Select(x => new
+                {
+                    v = x.Id,
+                    t = x.Name,
+                    a = rom.National(x.Id).Species is var n and > 0 ? Alias(Names.Species(n), x.Name) : null,
+                }),
+                moves = new[] { new { v = 0, t = "(无)", type = -1, a = (string?)null } }
+                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = x.Id <= 354 ? Alias(Names.Move(x.Id), x.Name) : null })),
+                items = new[] { new { v = 0, t = "(无)", a = (string?)null } }
+                    .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name, a = Alias(Names.Item3(x.Id), x.Name) })),
                 balls = src.Balls.Where(x => x.Value > 0).Select(x => new { v = x.Value, t = rom.ItemName(x.Value), sprite = _sprites.Ball(x.Value) }),
                 natures,
                 types = Names.S.Types,
-                abilities = Array.Empty<object>(),
+                abilities = rom.AllAbilities().Select(x => new { v = x.Id, t = x.Name, a = x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null }),
             };
         }
         var sav = _s.Sav;
@@ -356,7 +365,7 @@ public sealed class Api
             gender = pk.Gender,
             egg = pk.IsEgg,
             heldItem = pk.HeldItem,
-            heldItemName = pk.HeldItem == 0 ? null : Names.Item(pk.HeldItem),
+            heldItemName = pk.HeldItem == 0 ? null : _s!.ItemName(pk.HeldItem),
             types = Types(pk),
             sprite = _sprites.For(pk),
         };
@@ -454,7 +463,7 @@ public sealed class Api
             abilityFree = PkmEdit.CanSetAnyAbility(pk),
             abilityCustom = customAbility,
             heldItem = pk.HeldItem,
-            heldItemName = pk.HeldItem == 0 ? null : Names.Item(pk.HeldItem),
+            heldItemName = pk.HeldItem == 0 ? null : _s!.ItemName(pk.HeldItem),
             heldItemSprite = ItemSprite(pk.HeldItem),
             gender = pk.Gender,
             dualGender = PkmEdit.IsDualGender(pk),
@@ -577,7 +586,8 @@ public sealed class Api
             abilities,
             abilityName = rom.AbilityName(h.AbilityId(pk)),
             abilityId = h.AbilityId(pk),
-            abilityFree = false,
+            abilityFree = true,
+            abilityRom = true, // 换成本种类没有的特性要改 ROM
             abilityCustom = false,
             heldItem = pk.HeldItem,
             heldItemName = pk.HeldItem == 0 ? null : rom.ItemName(pk.HeldItem),
@@ -652,7 +662,16 @@ public sealed class Api
                     h.SetAbilityIndex(pk, Math.Clamp(V(), 0, 1));
                     break;
                 case "abilityId":
-                    throw new ApiError("三代的存档只记录“第几个特性”，不能改成别的特性");
+                {
+                    int id = V(), sp = Gen3Hack.SpeciesOf(pk);
+                    if (id == h.Rom.Ability(sp, false))
+                        h.SetAbilityIndex(pk, 0);
+                    else if (h.Rom.HasSecondAbility(sp) && id == h.Rom.Ability(sp, true))
+                        h.SetAbilityIndex(pk, 1);
+                    else
+                        throw new ApiError("这个特性不是这个种类的，要先改 ROM 里的种类数据");
+                    break;
+                }
                 case "heldItem":
                     pk.HeldItem = Math.Clamp(V(), 0, h.Rom.ItemCount - 1);
                     break;
@@ -735,6 +754,38 @@ public sealed class Api
         {
             throw new ApiError(ex.Message);
         }
+    }
+
+    /// <summary>三代改版：把 ROM 里这个种类的第二特性改成 ability，再让这只用第二特性。</summary>
+    private object PatchRomAbility(SlotRef slot, int ability)
+    {
+        var s = NeedEditable();
+        var h = s.Hack ?? throw new ApiError("只有三代改版游戏才需要改 ROM");
+        if (s.IsEmpty(slot))
+            throw new ApiError("这个位置是空的");
+        var emu = DeSmuMEMonitor.Check(h.Rom.FilePath, 200);
+        if (emu.Running && emu.HoldsThisSave || DeSmuMEMonitor.Check(s.FilePath, 200).IsPlayingThisSave)
+            throw new ApiError($"{emu.Name} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。");
+        var pk = s.Get(slot);
+        var sp = Gen3Hack.SpeciesOf(pk);
+        string? backup = null;
+        if (ability == h.Rom.Ability(sp, false))
+        {
+            h.SetAbilityIndex(pk, 0);
+        }
+        else
+        {
+            if (!(h.Rom.HasSecondAbility(sp) && ability == h.Rom.Ability(sp, true)))
+            {
+                try { backup = h.Rom.PatchSecondAbility(sp, ability, Session.BackupFolder); }
+                catch (InvalidOperationException ex) { throw new ApiError(ex.Message); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError("改 ROM 失败：" + ex.Message); }
+            }
+            h.SetAbilityIndex(pk, 1);
+        }
+        pk.RefreshChecksum();
+        slot = s.Set(slot, pk);
+        return new { detail = DetailOf(slot, pk), backup };
     }
 
     // ───────────── 编辑 ─────────────

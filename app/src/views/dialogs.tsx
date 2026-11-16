@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
-import { deletePokemon, fail, save, setSpriteRoot, useApp } from "@/lib/store";
+import { deletePokemon, fail, patchRomAbility, save, setSpriteRoot, useApp } from "@/lib/store";
 
 /** DeSmuME 正在用这个存档运行游戏时，保存前确认一下。 */
 export function SaveConfirmDialog() {
@@ -132,6 +132,48 @@ export function DeleteDialog() {
             }}
           >
             放生
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** 三代改版：换成种类没有的特性要改 ROM，说清楚影响范围再改。 */
+export function RomAbilityDialog() {
+  const ask = useApp((s) => s.romAbilityAsk);
+  const close = () => useApp.setState({ romAbilityAsk: null });
+  return (
+    <AlertDialog open={!!ask} onOpenChange={(o) => !o && close()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            把{ask?.speciesName}的特性改成{ask?.abilityName}？
+          </AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="flex flex-col gap-2">
+              <p>GBA 游戏的存档里只记“用第 1 个还是第 2 个特性”，具体是什么特性写在 ROM 里。所以要直接改 ROM 文件：</p>
+              <ul className="list-disc pl-5">
+                <li>
+                  游戏里<b className="text-foreground">所有{ask?.speciesName}</b>的第 2 个特性都会变成{ask?.abilityName}
+                  {ask?.replaced ? `（原来是${ask.replaced}）` : ""}，包括野生的和你盒子里的。
+                </li>
+                <li>ROM 马上就改好，不用等保存存档；第一次改之前会先把原版 ROM 备份到“存档备份”文件夹。</li>
+                <li>改之前要先在模拟器里关闭这个游戏。</li>
+              </ul>
+            </div>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              const a = ask;
+              close();
+              if (a) void patchRomAbility(a.slot, a.ability);
+            }}
+          >
+            改 ROM
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

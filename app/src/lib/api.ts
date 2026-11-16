@@ -49,6 +49,8 @@ export interface SaveInfo {
 export interface Opt {
   v: number;
   t: string;
+  /** 另一个名字（改版用民间译名时，这里是官方译名），搜索时也能搜到 */
+  a?: string | null;
 }
 export interface MoveOpt extends Opt {
   type: number;
@@ -144,6 +146,8 @@ export interface Detail {
   abilityId: number;
   /** 能改成任意特性（四代起） */
   abilityFree: boolean;
+  /** 三代改版：换成本种类没有的特性要改 ROM */
+  abilityRom?: boolean;
   /** 现在的特性不是这个种类本来的 */
   abilityCustom: boolean;
   heldItem: number;

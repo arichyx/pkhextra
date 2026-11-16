@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 export interface SearchOption {
   v: number;
   t: string;
+  /** 别名（比如官方译名），也能搜到 */
+  a?: string | null;
 }
 
 interface Props<T extends SearchOption> {
@@ -39,7 +41,15 @@ export function SearchSelect<T extends SearchOption>({
   id,
   width = 300,
 }: Props<T>) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const [query, setQuery] = useState("");
+  const setOpen = (o: boolean) => {
+    setOpenState(o);
+    if (!o) setQuery("");
+  };
+  const q = query.trim().toLowerCase();
+  /** 是靠别名搜到的：把别名显示出来，不然看不懂为什么搜到它 */
+  const byAlias = (o: T) => !!o.a && q !== "" && !o.t.toLowerCase().includes(q) && o.a.toLowerCase().includes(q);
   const current = useMemo(() => options.find((o) => o.v === value), [options, value]);
 
   return (
@@ -63,7 +73,7 @@ export function SearchSelect<T extends SearchOption>({
         <Command
           filter={(itemValue, search) => (itemValue.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0)}
         >
-          <CommandInput placeholder={searchPlaceholder} />
+          <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           <CommandList className="max-h-72">
             <CommandEmpty>没有找到</CommandEmpty>
             <CommandGroup>
@@ -71,7 +81,7 @@ export function SearchSelect<T extends SearchOption>({
                 options.map((o) => (
                   <CommandItem
                     key={o.v}
-                    value={`${o.t} #${o.v}`}
+                    value={`${o.t} ${o.a ?? ""} #${o.v}`}
                     data-checked={o.v === value}
                     onSelect={() => {
                       onChange(o.v);
@@ -79,6 +89,7 @@ export function SearchSelect<T extends SearchOption>({
                     }}
                   >
                     {renderOption ? renderOption(o) : o.t}
+                    {byAlias(o) && <span className="ml-auto shrink-0 text-xs text-muted-foreground">即“{o.a}”</span>}
                   </CommandItem>
                 ))}
             </CommandGroup>

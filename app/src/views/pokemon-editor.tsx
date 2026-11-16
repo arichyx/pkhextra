@@ -408,19 +408,36 @@ function AbilityPicker({ d }: { d: Detail }) {
     return [...mine, ...all.filter((o) => !mine.includes(o))];
   }, [all, d.abilities]);
 
+  const pick = (v: number) => {
+    if (v === d.abilityId) return;
+    const o = options.find((x) => x.v === v);
+    // 三代改版：存档里只有“第几个特性”，换成种类没有的特性得改 ROM，先问一下
+    if (d.abilityRom && o && !own.has(o.t)) {
+      const first = d.abilities.find((a) => a.index === 0)?.name;
+      const second = d.abilities.find((a) => a.index === 1 && a.name !== first)?.name ?? null;
+      useApp.setState({
+        romAbilityAsk: { slot: d.slot, ability: v, abilityName: o.t, speciesName: d.speciesName, replaced: second },
+      });
+      return;
+    }
+    void edit("abilityId", v);
+  };
+
   if (d.abilityFree && options.length > 0)
     return (
       <SearchSelect
         options={options}
         value={d.abilityId}
-        onChange={(v) => v !== d.abilityId && void edit("abilityId", v)}
+        onChange={pick}
         searchPlaceholder="搜索特性…"
         width={280}
         renderOption={(o) => (
           <span className="flex w-full items-center justify-between gap-2">
             {o.t}
-            {own.has(o.t) && (
+            {own.has(o.t) ? (
               <span className="text-[10px] text-muted-foreground">{own.get(o.t) ? "本来的梦特性" : "本来就有"}</span>
+            ) : (
+              d.abilityRom && <span className="text-[10px] text-muted-foreground/60">要改 ROM</span>
             )}
           </span>
         )}

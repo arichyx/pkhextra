@@ -34,7 +34,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BrandMark } from "@/components/brand";
 import { BagView } from "@/views/bag-view";
-import { DeleteDialog, DiscardDialog, QuitDialog, SaveConfirmDialog, SettingsDialog } from "@/views/dialogs";
+import { DeleteDialog, DiscardDialog, QuitDialog, RomAbilityDialog, SaveConfirmDialog, SettingsDialog } from "@/views/dialogs";
 import { PokemonEditor } from "@/views/pokemon-editor";
 import { StoragePanel } from "@/views/storage-panel";
 import { TrainerView } from "@/views/trainer-view";
@@ -339,6 +339,7 @@ export default function App() {
       <SaveConfirmDialog />
       <QuitDialog />
       <DeleteDialog />
+      <RomAbilityDialog />
       <DiscardDialog />
       <SettingsDialog />
       <Toaster position="bottom-right" richColors closeButton />
