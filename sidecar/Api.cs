@@ -275,13 +275,18 @@ public sealed class Api
                     a = rom.National(x.Id).Species is var n and > 0 ? Alias(Names.Species(n), x.Name) : null,
                 }),
                 moves = new[] { new { v = 0, t = "(无)", type = -1, a = (string?)null } }
-                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = x.Id <= 354 ? Alias(Names.Move(x.Id), x.Name) : null })),
+                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = FanNames.Move(x.Name) is var m and > 0 ? Alias(Names.Move(m), x.Name) : x.Id <= 354 ? Alias(Names.Move(x.Id), x.Name) : null })),
                 items = new[] { new { v = 0, t = "(无)", a = (string?)null } }
                     .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name, a = Alias(Names.Item3(x.Id), x.Name) })),
                 balls = src.Balls.Where(x => x.Value > 0).Select(x => new { v = x.Value, t = rom.ItemName(x.Value), sprite = _sprites.Ball(x.Value) }),
                 natures,
                 types = Names.S.Types,
-                abilities = rom.AllAbilities().Select(x => new { v = x.Id, t = x.Name, a = x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null }),
+                abilities = rom.AllAbilities().Select(x => new
+                {
+                    v = x.Id,
+                    t = x.Name,
+                    a = FanNames.Ability(x.Name) is var n and > 0 ? Alias(Names.Ability(n), x.Name) : x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null,
+                }),
             };
         }
         var sav = _s.Sav;
