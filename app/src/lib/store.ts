@@ -418,10 +418,8 @@ export async function exportPokemon(path: string, slot = get().selected) {
  * （Rust 那边在 open 时换进程），再回到原来的盒子和位置。
  */
 let devUpdating = false;
-export async function devUpdateBackend() {
-  if (!import.meta.env.DEV || devUpdating) return;
-  const before = get();
-  if (!before.info || before.dirty) return;
+export async function devUpdateBackend(): Promise<boolean> {
+  if (!import.meta.env.DEV || devUpdating || get().dirty) return false;
   let outdated: boolean;
   try {
     outdated = (await rpc<{ outdated: boolean }>("devStatus")).outdated;
@@ -429,15 +427,21 @@ export async function devUpdateBackend() {
     outdated = true; // 旧版后台还没有这个请求
   }
   const { info, dirty, selected, box } = get();
-  if (!outdated || !info || dirty) return;
+  if (!outdated || dirty) return false;
   devUpdating = true;
   try {
+    if (!info) {
+      // 首页：Rust 在收到 open 时换新版后台。路径是空的，新后台会报错，忽略就好
+      await rpc("open", { path: "" }).catch(() => undefined);
+      return true;
+    }
     await openSave(info.path);
-    if (!get().info) return;
+    if (!get().info) return true;
     set({ box });
     await refreshStorage();
     if (selected) await select(selected);
     toast("后台已更新到新版");
+    return true;
   } finally {
     devUpdating = false;
   }

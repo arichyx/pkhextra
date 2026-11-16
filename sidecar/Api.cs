@@ -128,10 +128,21 @@ public sealed class Api
 
     // ───────────── 存档 ─────────────
 
-    private object ListSaves() => _settings.RecentSnapshot().Where(File.Exists)
-        .Concat(Session.FindDeSmuMESaves())
-        .Distinct()
-        .Select(path =>
+    /// <summary>首页的存档列表：最近打开的在前，然后是 DeSmuME、mGBA 里的存档（按修改时间）。</summary>
+    private object ListSaves()
+    {
+        var recent = _settings.RecentSnapshot().Where(File.Exists).ToList();
+        var emulator = Session.FindDeSmuMESaves().Select(p => (Path: p, Emulator: "DeSmuME"))
+            .Concat(Session.FindMGBASaves().Select(p => (Path: p, Emulator: "mGBA")))
+            .Where(x => !recent.Contains(x.Path))
+            .DistinctBy(x => x.Path)
+            .OrderByDescending(x => File.GetLastWriteTime(x.Path));
+        return recent.Select(p => SaveItem(p, null, true))
+            .Concat(emulator.Select(x => SaveItem(x.Path, x.Emulator, false)))
+            .ToList();
+    }
+
+    private object SaveItem(string path, string? emulator, bool recent)
     {
         string? game = null, trainer = null, time = null;
         try
@@ -159,8 +170,10 @@ public sealed class Api
             game,
             trainer,
             time,
+            emulator,
+            recent,
         };
-    }).ToList();
+    }
 
     private object SettingsDto() => new
     {

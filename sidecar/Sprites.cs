@@ -110,7 +110,7 @@ public sealed class Settings
             return;
         lock (Recent)
         {
-            Recent.RemoveAll(p => string.Equals(p, path, StringComparison.Ordinal));
+            Recent.RemoveAll(p => string.Equals(p, path, StringComparison.Ordinal) || IsTemp(p)); // 顺便清掉以前混进来的临时文件
             Recent.Insert(0, path);
             if (Recent.Count > 8)
                 Recent.RemoveRange(8, Recent.Count - 8);

@@ -605,6 +605,85 @@ public sealed class Session
 
     // ───────────── DeSmuME 存档位置 ─────────────
 
+    /// <summary>
+    /// mGBA 最近玩过的游戏（~/.config/mgba/qt.ini 的 [mru]）对应的存档：
+    /// 默认和 ROM 放在一起、同名 .sav；设置了存档文件夹（config.ini 的 savegamePath）就在那里。
+    /// </summary>
+    public static List<string> FindMGBASaves()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var result = new List<string>();
+        foreach (var dir in new[] { Path.Combine(home, ".config", "mgba"), Path.Combine(home, "Library", "Application Support", "mGBA") })
+        {
+            var qt = Path.Combine(dir, "qt.ini");
+            if (!File.Exists(qt))
+                continue;
+            try
+            {
+                var cfg = Path.Combine(dir, "config.ini");
+                var saveDir = File.Exists(cfg)
+                    ? File.ReadLines(cfg).Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("savegamePath=", StringComparison.Ordinal))?["savegamePath=".Length..]
+                    : null;
+                bool inMru = false;
+                foreach (var raw in File.ReadLines(qt))
+                {
+                    var line = raw.Trim();
+                    if (line.StartsWith('['))
+                    {
+                        inMru = line == "[mru]";
+                        continue;
+                    }
+                    int eq = line.IndexOf('=');
+                    if (!inMru || eq < 0)
+                        continue;
+                    var rom = DecodeQtIni(line[(eq + 1)..]);
+                    var name = Path.GetFileNameWithoutExtension(rom) + ".sav";
+                    var sav = string.IsNullOrWhiteSpace(saveDir)
+                        ? Path.Combine(Path.GetDirectoryName(rom) ?? "", name)
+                        : Path.Combine(saveDir, name);
+                    if (File.Exists(sav))
+                        result.Add(sav);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return result.Distinct().ToList();
+    }
+
+    /// <summary>Qt 的 ini 把非 ASCII 字符写成 \xHHHH（一个 UTF-16 单元），值带空格等时会加引号。</summary>
+    private static string DecodeQtIni(string value)
+    {
+        var v = value.Trim();
+        if (v.Length >= 2 && v[0] == '"' && v[^1] == '"')
+            v = v[1..^1];
+        var sb = new System.Text.StringBuilder(v.Length);
+        for (int i = 0; i < v.Length; i++)
+        {
+            if (v[i] != '\\' || i + 1 >= v.Length)
+            {
+                sb.Append(v[i]);
+                continue;
+            }
+            char n = v[++i];
+            if (n == 'x')
+            {
+                int code = 0, digits = 0;
+                while (i + 1 < v.Length && digits < 4 && Uri.IsHexDigit(v[i + 1]))
+                {
+                    code = code * 16 + Convert.ToInt32(v[++i].ToString(), 16);
+                    digits++;
+                }
+                sb.Append((char)code);
+            }
+            else
+            {
+                sb.Append(n switch { 'n' => '\n', 't' => '\t', 'r' => '\r', _ => n });
+            }
+        }
+        return sb.ToString();
+    }
+
     public static List<string> FindDeSmuMESaves()
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

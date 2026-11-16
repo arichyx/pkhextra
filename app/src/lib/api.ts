@@ -11,6 +11,10 @@ export interface SaveListItem {
   game?: string;
   trainer?: string;
   time?: string;
+  /** 在哪个模拟器里找到的（最近打开的没有） */
+  emulator?: string;
+  /** 最近在这里打开过 */
+  recent?: boolean;
 }
 
 export interface AppSettings {
