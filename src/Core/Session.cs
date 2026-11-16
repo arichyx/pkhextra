@@ -1,0 +1,384 @@
+using System.Diagnostics;
+using PKHeX.Core;
+
+namespace PKHeXMac.Core;
+
+/// <summary>某个位置：队伍第 Index 只，或第 Box 个盒子的第 Index 格。</summary>
+public readonly record struct SlotRef(bool IsParty, int Box, int Index)
+{
+    public static SlotRef Party(int index) => new(true, -1, index);
+    public static SlotRef InBox(int box, int index) => new(false, box, index);
+}
+
+/// <summary>一个打开中的存档。</summary>
+public sealed class Session
+{
+    public SaveFile Sav { get; private set; }
+    public string FilePath { get; private set; }
+    public bool Dirty { get; private set; }
+
+    /// <summary>用白金汉化码表解读/写入名字。</summary>
+    public bool UseChineseTable { get; set; }
+
+    /// <summary>汉化版但没有码表（例如魂银汉化），中文名字只能显示成乱码。</summary>
+    public bool HasUnknownHackEncoding { get; private set; }
+
+    /// <summary>五代以后的汉化版（文字是 Unicode），新建/进化的默认名字直接写中文。</summary>
+    public bool UsesChineseUnicodeNames { get; private set; }
+
+    public PlayerBag Bag { get; private set; }
+
+    public event Action? DirtyChanged;
+
+    public static string BackupFolder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "Library", "Application Support", "PKHeXMac", "Backups");
+
+    private Session(SaveFile sav, string path)
+    {
+        Sav = sav;
+        FilePath = path;
+        Bag = sav.Inventory;
+        GameInfo.FilteredSources = new FilteredGameDataSource(sav, GameInfo.Sources);
+        DetectTextEncoding();
+    }
+
+    public static Session? TryLoad(string path, out string error)
+    {
+        error = "";
+        if (!File.Exists(path))
+        {
+            error = "文件不存在";
+            return null;
+        }
+        if (!SaveUtil.TryGetSaveFile(path, out var sav))
+        {
+            error = "无法识别这个存档（不是 PKHeX 支持的格式，或者文件损坏）";
+            return null;
+        }
+        return new Session(sav, path);
+    }
+
+    public void MarkDirty()
+    {
+        if (Dirty)
+            return;
+        Dirty = true;
+        DirtyChanged?.Invoke();
+    }
+
+    private static bool HasCjk(string s) => s.Any(c => c is >= '一' and <= '鿿');
+
+    private void DetectTextEncoding()
+    {
+        if (Sav.Generation >= 5 && Sav.Language is not ((int)LanguageID.ChineseS or (int)LanguageID.ChineseT))
+        {
+            UsesChineseUnicodeNames = EnumerateAll().Take(60).Count(pk => HasCjk(pk.Nickname)) >= 2;
+            return;
+        }
+        if (Sav is not SAV4 || Sav.Language == (int)LanguageID.Korean)
+            return;
+        int hits = 0;
+        foreach (var pk in EnumerateAll())
+        {
+            if (Gen4ChineseCodec.UsesHackCodes(pk.NicknameTrash) || Gen4ChineseCodec.UsesHackCodes(pk.OriginalTrainerTrash))
+                hits++;
+            if (hits >= 2)
+                break;
+        }
+        if (hits == 0)
+            return;
+        if (Sav is SAV4Pt)
+            UseChineseTable = true;
+        else
+            HasUnknownHackEncoding = true; // 钻石/珍珠/心金/魂银汉化版各自码表不同
+    }
+
+    public IEnumerable<PKM> EnumerateAll()
+    {
+        foreach (var pk in Sav.PartyData)
+            yield return pk;
+        for (int b = 0; b < Sav.BoxCount; b++)
+        {
+            foreach (var pk in Sav.GetBoxData(b))
+            {
+                if (pk.Species != 0)
+                    yield return pk;
+            }
+        }
+    }
+
+    // ───────────── 位置读写 ─────────────
+
+    public PKM Get(SlotRef slot) => slot.IsParty
+        ? Sav.GetPartySlotAtIndex(slot.Index)
+        : Sav.GetBoxSlotAtIndex(slot.Box, slot.Index);
+
+    public bool IsEmpty(SlotRef slot) => slot.IsParty
+        ? slot.Index >= Sav.PartyCount
+        : Get(slot).Species == 0;
+
+    /// <summary>写入一只宝可梦。队伍里不能留空位，返回实际写入的位置。</summary>
+    public SlotRef Set(SlotRef slot, PKM pk)
+    {
+        if (slot.IsParty)
+        {
+            int index = Math.Min(slot.Index, Sav.PartyCount);
+            pk.ResetPartyStats();
+            Sav.SetPartySlotAtIndex(pk, index);
+            slot = SlotRef.Party(index);
+        }
+        else
+        {
+            Sav.SetBoxSlotAtIndex(pk, slot.Box, slot.Index);
+        }
+        MarkDirty();
+        return slot;
+    }
+
+    public bool CanDelete(SlotRef slot) => !slot.IsParty || Sav.PartyCount > 1;
+
+    public void Delete(SlotRef slot)
+    {
+        if (slot.IsParty)
+            Sav.DeletePartySlot(slot.Index);
+        else
+            Sav.SetBoxSlotAtIndex(Sav.BlankPKM, slot.Box, slot.Index, EntityImportSettings.None);
+        MarkDirty();
+    }
+
+    // ───────────── 名字（处理汉化编码） ─────────────
+
+    public string GetNickname(PKM pk) =>
+        UseChineseTable && pk is PK4 ? Gen4ChineseCodec.GetString(pk.NicknameTrash) : pk.Nickname;
+
+    public string GetOT(PKM pk) =>
+        UseChineseTable && pk is PK4 ? Gen4ChineseCodec.GetString(pk.OriginalTrainerTrash) : pk.OriginalTrainerName;
+
+    public string TrainerName => UseChineseTable && Sav is SAV4 s4
+        ? Gen4ChineseCodec.GetString(s4.OriginalTrainerTrash)
+        : Sav.OT;
+
+    public bool TrySetNickname(PKM pk, string value, out string error)
+    {
+        error = "";
+        if (UseChineseTable && pk is PK4)
+        {
+            if (!Gen4ChineseCodec.TrySetString(pk.NicknameTrash, value, pk.MaxStringLengthNickname, pk.Language, out error))
+                return false;
+        }
+        else
+        {
+            if (value.Length > pk.MaxStringLengthNickname)
+            {
+                error = $"太长了（最多 {pk.MaxStringLengthNickname} 个字）";
+                return false;
+            }
+            pk.Nickname = value;
+        }
+        pk.IsNicknamed = true;
+        return true;
+    }
+
+    public bool TrySetOT(PKM pk, string value, out string error)
+    {
+        error = "";
+        if (UseChineseTable && pk is PK4)
+            return Gen4ChineseCodec.TrySetString(pk.OriginalTrainerTrash, value, pk.MaxStringLengthTrainer, pk.Language, out error);
+        if (value.Length > pk.MaxStringLengthTrainer)
+        {
+            error = $"太长了（最多 {pk.MaxStringLengthTrainer} 个字）";
+            return false;
+        }
+        pk.OriginalTrainerName = value;
+        return true;
+    }
+
+    /// <summary>恢复成“没起昵称”，名字=种类名。白金汉化版写中文名。</summary>
+    public void ResetNickname(PKM pk)
+    {
+        if (UseChineseTable && pk is PK4)
+        {
+            var name = Names.Species(pk.Species);
+            if (Gen4ChineseCodec.CanEncode(name)
+                && Gen4ChineseCodec.TrySetString(pk.NicknameTrash, name, pk.MaxStringLengthNickname, pk.Language, out _))
+            {
+                pk.IsNicknamed = false;
+                return;
+            }
+        }
+        if (UsesChineseUnicodeNames)
+        {
+            var name = Names.Species(pk.Species);
+            if (name.Length <= pk.MaxStringLengthNickname)
+            {
+                pk.Nickname = name;
+                pk.IsNicknamed = false;
+                return;
+            }
+        }
+        if (HasUnknownHackEncoding)
+        {
+            // 这个汉化版的中文编码不认识，用英文名（字母能正常显示）
+            pk.Nickname = SpeciesName.GetSpeciesNameGeneration(pk.Species, (int)LanguageID.English, pk.Format);
+            pk.IsNicknamed = false;
+            return;
+        }
+        pk.ClearNickname();
+    }
+
+    /// <summary>把训练家改成存档主人（原样复制名字字节，汉化名字不会坏）。</summary>
+    public void SetOwnerToSave(PKM pk)
+    {
+        switch (Sav)
+        {
+            case SAV4 s4 when pk is PK4:
+                pk.OriginalTrainerTrash.Clear();
+                s4.OriginalTrainerTrash[..Math.Min(s4.OriginalTrainerTrash.Length, pk.OriginalTrainerTrash.Length)]
+                    .CopyTo(pk.OriginalTrainerTrash);
+                break;
+            default:
+                pk.OriginalTrainerName = Sav.OT;
+                break;
+        }
+        pk.ID32 = Sav.ID32;
+        pk.OriginalTrainerGender = Sav.Gender;
+    }
+
+    public string BoxName(int box)
+    {
+        string name;
+        try
+        {
+            name = Sav is IBoxDetailName n ? n.GetBoxName(box) : "";
+        }
+        catch
+        {
+            name = "";
+        }
+        if (string.IsNullOrWhiteSpace(name) || HasUnknownHackEncoding || UseChineseTable)
+            return $"盒子 {box + 1}";
+        return $"{box + 1}. {name}";
+    }
+
+    // ───────────── 新建 ─────────────
+
+    public PKM CreatePokemon(ushort species, byte level)
+    {
+        var pk = Sav.BlankPKM;
+        EntityTemplates.TemplateFields(pk, Sav);
+        pk.Species = species;
+        pk.Form = 0;
+        pk.CurrentLevel = level;
+        pk.MetLevel = level;
+        pk.Gender = pk.GetSaneGender();
+        pk.CurrentFriendship = pk.PersonalInfo.BaseFriendship;
+        pk.SetRandomIVs();
+        if (pk.Format >= 3)
+        {
+            var nature = (Nature)Util.Rand.Next(25);
+            PkmEdit.ApplyPidTraits(pk, nature, pk.Gender, abilityIndex: 0, shiny: false);
+        }
+
+        var meta = EncounterSuggestion.GetSuggestedMetInfo(pk);
+        if (meta is not null)
+            pk.MetLocation = meta.Location;
+
+        SetOwnerToSave(pk);
+        ResetNickname(pk);
+        PkmEdit.SetSuggestedMoves(pk);
+        pk.RefreshChecksum();
+        return pk;
+    }
+
+    // ───────────── 背包 ─────────────
+
+    /// <summary>把编辑后的道具列表写回口袋（压缩空位、按规则限制数量），并写进存档。</summary>
+    public string? SetPouch(InventoryPouch pouch, IReadOnlyList<(int Item, int Count)> items)
+    {
+        bool hasNew = pouch.Items.Length > 0 && pouch.Items[0] is IItemNewFlag;
+        int ctr = 0;
+        int dropped = 0;
+        foreach (var (item, countIn) in items)
+        {
+            int count = countIn;
+            if (item <= 0)
+                continue;
+            if (!Bag.IsQuantitySane(pouch.Type, item, ref count, hasNew))
+                continue;
+            if (ctr >= pouch.Items.Length)
+            {
+                dropped++;
+                continue;
+            }
+            pouch.Items[ctr++] = pouch.GetEmpty(item, count);
+        }
+        for (int i = ctr; i < pouch.Items.Length; i++)
+            pouch.Items[i] = pouch.GetEmpty();
+        Bag.CopyTo(Sav);
+        MarkDirty();
+        return dropped > 0 ? $"口袋满了，有 {dropped} 种道具没放进去" : null;
+    }
+
+    public void CommitBag()
+    {
+        Bag.CopyTo(Sav);
+        MarkDirty();
+    }
+
+    // ───────────── 保存 ─────────────
+
+    /// <summary>保存（先备份原文件）。返回备份路径。</summary>
+    public string? Save(string? targetPath = null)
+    {
+        targetPath ??= FilePath;
+        string? backup = null;
+        if (File.Exists(targetPath))
+        {
+            Directory.CreateDirectory(BackupFolder);
+            var name = Path.GetFileNameWithoutExtension(targetPath);
+            var ext = Path.GetExtension(targetPath);
+            backup = Path.Combine(BackupFolder, $"{name} {DateTime.Now:yyyyMMdd-HHmmss}{ext}");
+            File.Copy(targetPath, backup, overwrite: true);
+        }
+
+        var data = Sav.Write();
+        var tmp = targetPath + ".pkhexmac-tmp";
+        File.WriteAllBytes(tmp, data.ToArray());
+        File.Move(tmp, targetPath, overwrite: true);
+
+        FilePath = targetPath;
+        Dirty = false;
+        DirtyChanged?.Invoke();
+        return backup;
+    }
+
+    public string Summary
+    {
+        get
+        {
+            var game = Names.GameName(Sav.Version);
+            return $"{game} · 训练家 {TrainerName} · ID {Sav.DisplayTID:D5}";
+        }
+    }
+
+    // ───────────── DeSmuME 存档位置 ─────────────
+
+    public static List<string> FindDeSmuMESaves()
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support", "DeSmuME");
+        if (!Directory.Exists(root))
+            return [];
+        try
+        {
+            return Directory.EnumerateFiles(root, "*.dsv", SearchOption.AllDirectories)
+                .OrderByDescending(File.GetLastWriteTime)
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+}

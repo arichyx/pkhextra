@@ -1,0 +1,7 @@
+.DS_Store
+bin/
+obj/
+dist/
+node_modules/
+target/
+*.pkhexmac-tmp
