@@ -901,7 +901,7 @@ export function PokemonEditor() {
     );
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pt-1 pr-6 pb-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto pt-1 pr-6 pb-6 *:shrink-0">
       {detail.empty ? (
         <EmptySlot d={detail} />
       ) : (

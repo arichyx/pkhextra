@@ -290,7 +290,7 @@ export function StoragePanel() {
   });
 
   return (
-    <div className="flex w-[452px] shrink-0 flex-col gap-6 overflow-y-auto px-6 pt-1 pb-6">
+    <div className="flex w-[452px] shrink-0 flex-col gap-6 overflow-y-auto px-6 pt-1 pb-6 *:shrink-0">
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[13px] font-semibold tracking-wide text-foreground/90">队伍</h2>
