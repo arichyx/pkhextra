@@ -27,6 +27,9 @@ interface Props<T extends SearchOption> {
   width?: number;
 }
 
+/** 搜索时不分大小写、全角半角（“糖果L”能搜到“糖果Ｌ”）。 */
+const fold = (s: string) => s.normalize("NFKC").toLowerCase();
+
 /** 可搜索的下拉框（种类、招式、道具这种几百项的列表）。按包含关系过滤，中文好用。 */
 export function SearchSelect<T extends SearchOption>({
   options,
@@ -47,9 +50,9 @@ export function SearchSelect<T extends SearchOption>({
     setOpenState(o);
     if (!o) setQuery("");
   };
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   /** 是靠别名搜到的：把别名显示出来，不然看不懂为什么搜到它 */
-  const byAlias = (o: T) => !!o.a && q !== "" && !o.t.toLowerCase().includes(q) && o.a.toLowerCase().includes(q);
+  const byAlias = (o: T) => !!o.a && q !== "" && !fold(o.t).includes(q) && fold(o.a).includes(q);
   const current = useMemo(() => options.find((o) => o.v === value), [options, value]);
 
   return (
@@ -71,7 +74,7 @@ export function SearchSelect<T extends SearchOption>({
       </PopoverTrigger>
       <PopoverContent className="p-0" style={{ width }} align="start">
         <Command
-          filter={(itemValue, search) => (itemValue.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0)}
+          filter={(itemValue, search) => (fold(itemValue).includes(fold(search.trim())) ? 1 : 0)}
         >
           <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           <CommandList className="max-h-72">

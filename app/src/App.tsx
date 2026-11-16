@@ -39,7 +39,21 @@ import { PokemonEditor } from "@/views/pokemon-editor";
 import { StoragePanel } from "@/views/storage-panel";
 import { TrainerView } from "@/views/trainer-view";
 import { WelcomeView, pickAndOpen } from "@/views/welcome-view";
-import { closeSave, guardDirty, importPokemon, loadSettings, openSave, pollEmulator, reloadSave, restoreSession, save, setRom, useApp, type View } from "@/lib/store";
+import {
+  closeSave,
+  devUpdateBackend,
+  guardDirty,
+  importPokemon,
+  loadSettings,
+  openSave,
+  pollEmulator,
+  reloadSave,
+  restoreSession,
+  save,
+  setRom,
+  useApp,
+  type View,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const NAV: { id: View; label: string; icon: typeof BoxesIcon; hint: string }[] = [
@@ -291,8 +305,12 @@ function useGlobalEffects() {
   // 每 4 秒看一眼 DeSmuME
   useEffect(() => {
     if (!hasSave) return;
-    void pollEmulator();
-    const t = window.setInterval(() => void pollEmulator(), 4000);
+    const tick = () => {
+      void pollEmulator();
+      void devUpdateBackend();
+    };
+    tick();
+    const t = window.setInterval(tick, 4000);
     return () => window.clearInterval(t);
   }, [hasSave]);
 

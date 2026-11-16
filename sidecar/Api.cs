@@ -41,6 +41,7 @@ public sealed class Api
         "ping" => new { ok = true, core = typeof(SaveFile).Assembly.GetName().Version?.ToString() },
         "listSaves" => ListSaves(),
         "settings" => SettingsDto(),
+        "devStatus" => DevStatus(),
         "setSpriteRoot" => SetSpriteRoot(StrOrNull(p, "path")),
         "setRom" => SetRom(Str(p, "path")),
         "patchRomAbility" => PatchRomAbility(Slot(p["slot"]), Int(p, "ability")),
@@ -265,7 +266,7 @@ public sealed class Api
             var rom = h.Rom;
             // 改版用的是老的民间译名，a 是官方译名，搜索时两个都能搜到
             static string? Alias(string official, string name) =>
-                string.IsNullOrWhiteSpace(official) || official == name || official.StartsWith('#') || official.Contains('#') ? null : official;
+                string.IsNullOrWhiteSpace(official) || official == name || official.Contains('#') || official.Trim().All(c => c is '?' or '？' or '-') ? null : official;
             return new
             {
                 species = rom.AllSpecies().Select(x => new
@@ -759,6 +760,18 @@ public sealed class Api
         {
             throw new ApiError(ex.Message);
         }
+    }
+
+    /// <summary>开发时：dev.sh 编译了新版后台（current 链接指向了别的目录），这个进程就过期了。</summary>
+    private static object DevStatus()
+    {
+        var env = Environment.GetEnvironmentVariable("PKHEX_SIDECAR");
+        if (string.IsNullOrEmpty(env))
+            return new { outdated = false };
+        var dir = Path.GetDirectoryName(Path.GetFullPath(env))!;
+        var latest = Directory.ResolveLinkTarget(dir, true)?.FullName ?? dir;
+        var mine = AppContext.BaseDirectory;
+        return new { outdated = Path.TrimEndingDirectorySeparator(latest) != Path.TrimEndingDirectorySeparator(mine) };
     }
 
     /// <summary>三代改版：把 ROM 里这个种类的第二特性改成 ability，再让这只用第二特性。</summary>

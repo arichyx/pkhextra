@@ -381,6 +381,36 @@ export async function exportPokemon(path: string, slot = get().selected) {
 
 // ───────── 模拟器状态 ─────────
 
+/**
+ * 开发版：dev.sh 编译了新版后台，而且没有没保存的修改时，重新打开存档换上新版
+ * （Rust 那边在 open 时换进程），再回到原来的盒子和位置。
+ */
+let devUpdating = false;
+export async function devUpdateBackend() {
+  if (!import.meta.env.DEV || devUpdating) return;
+  const before = get();
+  if (!before.info || before.dirty) return;
+  let outdated: boolean;
+  try {
+    outdated = (await rpc<{ outdated: boolean }>("devStatus")).outdated;
+  } catch {
+    outdated = true; // 旧版后台还没有这个请求
+  }
+  const { info, dirty, selected, box } = get();
+  if (!outdated || !info || dirty) return;
+  devUpdating = true;
+  try {
+    await openSave(info.path);
+    if (!get().info) return;
+    set({ box });
+    await refreshStorage();
+    if (selected) await select(selected);
+    toast("后台已更新到新版");
+  } finally {
+    devUpdating = false;
+  }
+}
+
 export async function pollEmulator() {
   try {
     const emulator = await rpc<EmulatorStatus>("emulatorStatus");

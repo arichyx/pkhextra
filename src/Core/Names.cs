@@ -19,8 +19,29 @@ public static class Names
 
     public static void Init()
     {
+        var zh = GameInfo.GetStrings(Lang);
+        FixItems(zh.itemlist, GameInfo.GetStrings("en").itemlist);
         GameInfo.CurrentLanguage = Lang;
-        GameInfo.Strings = GameInfo.GetStrings(Lang);
+        GameInfo.Strings = zh;
+    }
+
+    /// <summary>
+    /// 以神奇宝贝百科（52poke，简体）为准。种类、招式、特性全部核对过和 PKHeX 自带的一致；
+    /// 道具有几个不一样，按英文名改过来。
+    /// </summary>
+    private static readonly Dictionary<string, string> ItemFixes = new()
+    {
+        ["Pass"] = "定期月票", ["Snowball"] = "雪丸", ["Ilima’s Normalium Z"] = "伊利马的一般Ｚ", ["Exercise Ball"] = "瑜珈球",
+        ["Spell Tag"] = "咒术之符", ["Red Orb"] = "朱红色宝珠", ["Blue Orb"] = "靛蓝色宝珠", ["Root Fossil"] = "根状化石",
+        ["Powder Jar"] = "粉末瓶",
+    };
+
+    private static string[] FixItems(string[] zh, IReadOnlyList<string> en)
+    {
+        for (int i = 0; i < zh.Length && i < en.Count; i++)
+            if (ItemFixes.TryGetValue(en[i], out var name))
+                zh[i] = name;
+        return zh;
     }
 
     public static List<Option> ToOptions(IEnumerable<ComboItem> items) =>
@@ -40,7 +61,8 @@ public static class Names
     /// <summary>三代的道具编号和后来的不一样，名字要用三代的表。</summary>
     public static string Item3(int item)
     {
-        _items3 ??= GameInfo.Strings.GetItemStrings(EntityContext.Gen3, GameVersion.E).ToArray();
+        _items3 ??= FixItems(GameInfo.Strings.GetItemStrings(EntityContext.Gen3, GameVersion.E).ToArray(),
+            GameInfo.GetStrings("en").GetItemStrings(EntityContext.Gen3, GameVersion.E).ToArray());
         return (uint)item < (uint)_items3.Length && !string.IsNullOrWhiteSpace(_items3[item]) ? _items3[item] : $"道具#{item}";
     }
 
