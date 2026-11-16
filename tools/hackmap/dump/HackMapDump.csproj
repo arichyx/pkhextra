@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 导出 ROM 里的名字和 PKHeX 的官方数据，给 check.py 用。只读，不改 ROM。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>PKHeXMac.Tools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PKHeX.Core" Version="26.10.18" />
+    <Compile Include="../../../src/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../../src/Resources/pt_zh_table.txt" LogicalName="PKHeXMac.pt_zh_table.txt" />
+  </ItemGroup>
+</Project>

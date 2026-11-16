@@ -297,12 +297,15 @@ public sealed class Api
         {
             var rom = h.Rom;
             // 改版用的是老的民间译名，a 是官方译名，搜索时两个都能搜到
+            // 先查这个改版的对照表（src/Resources/hacks，按编号写死、用数据核对过）；表里没有或名字对不上的才按下面的规则猜。
+            var map = HackMap.For(rom);
             // 改版的招式：
             // 1. 民间译名对照表优先（属性要对得上）。有的民间译名正好是另一个招式的官方译名，比如改版的“报复”是以牙还牙
             // 2. 名字本来就是官方译名的不要别名
             // 3. 原版编号只有效果和属性都还是原版的时候才借原版的名字（改版把有些编号换成了别的招式）
             string? MoveAlias(int id, string name, int type) =>
-                FanNames.Move(name) is var m and > 0 && MoveInfo.GetType((ushort)m, EntityContext.Gen5) == type ? Alias(Names.Move(m), name)
+                map?.Move(id, name) is { } official ? Alias(official, name)
+                : FanNames.Move(name) is var m and > 0 && MoveInfo.GetType((ushort)m, EntityContext.Gen5) == type ? Alias(Names.Move(m), name)
                 : Names.MoveId(name) > 0 ? null
                 : rom.IsVanillaMove(id) ? Alias(Names.Move(id), name)
                 : null;
@@ -319,7 +322,7 @@ public sealed class Api
                 moves = new[] { new { v = 0, t = "(无)", type = -1, a = (string?)null } }
                     .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = MoveAlias(x.Id, x.Name, x.Type) })),
                 items = new[] { new { v = 0, t = "(无)", a = (string?)null } }
-                    .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name, a = Alias(Names.Item3(x.Id), x.Name) })),
+                    .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name, a = Alias(map?.Item(x.Id, x.Name) ?? Names.Item3(x.Id), x.Name) })),
                 balls = src.Balls.Where(x => x.Value > 0).Select(x => new { v = x.Value, t = rom.ItemName(x.Value), sprite = _sprites.Ball(x.Value) }),
                 natures,
                 types = Names.S.Types,
@@ -327,7 +330,8 @@ public sealed class Api
                 {
                     v = x.Id,
                     t = x.Name,
-                    a = Names.AbilityId(x.Name) > 0 ? null
+                    a = map?.Ability(x.Id, x.Name) is { } official ? Alias(official, x.Name)
+                        : Names.AbilityId(x.Name) > 0 ? null
                         : FanNames.Ability(x.Name) is var n and > 0 ? Alias(Names.Ability(n), x.Name)
                         : x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null,
                 }),

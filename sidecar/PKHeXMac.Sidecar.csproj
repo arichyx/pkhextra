@@ -18,6 +18,7 @@
     <PackageReference Include="PKHeX.Core" Version="26.10.18" />
     <Compile Include="../src/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../src/Resources/pt_zh_table.txt" LogicalName="PKHeXMac.pt_zh_table.txt" />
+    <EmbeddedResource Include="../src/Resources/hacks/*.json" LogicalName="PKHeXMac.hacks.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
