@@ -138,6 +138,103 @@ public sealed class Session
 
     public bool CanDelete(SlotRef slot) => !slot.IsParty || Sav.PartyCount > 1;
 
+    private List<PKM> PartyList() =>
+        Enumerable.Range(0, Sav.PartyCount).Select(Sav.GetPartySlotAtIndex).ToList();
+
+    private void WriteParty(List<PKM> list)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            if (i < list.Count)
+            {
+                var pk = list[i];
+                pk.ForcePartyData();
+                Sav.SetPartySlotAtIndex(pk, i, EntityImportSettings.None);
+            }
+            else
+            {
+                Sav.SetPartySlotAtIndex(Sav.BlankPKM, i, EntityImportSettings.None);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把 from 的宝可梦移到 to（to 有宝可梦就交换）。队伍不会留空位，返回宝可梦最终所在位置。
+    /// </summary>
+    public SlotRef Move(SlotRef from, SlotRef to)
+    {
+        if (from == to)
+            return to;
+        if (IsEmpty(from))
+            throw new InvalidOperationException("这个位置是空的");
+        var none = EntityImportSettings.None;
+        var a = Get(from);
+        bool toEmpty = IsEmpty(to);
+        var b = toEmpty ? null : Get(to);
+
+        SlotRef result;
+        if (from.IsParty && to.IsParty)
+        {
+            var list = PartyList();
+            if (toEmpty)
+            {
+                list.RemoveAt(from.Index);
+                list.Add(a);
+                result = SlotRef.Party(list.Count - 1);
+            }
+            else
+            {
+                (list[from.Index], list[to.Index]) = (list[to.Index], list[from.Index]);
+                result = to;
+            }
+            WriteParty(list);
+        }
+        else if (!from.IsParty && !to.IsParty)
+        {
+            Sav.SetBoxSlotAtIndex(a, to.Box, to.Index, none);
+            Sav.SetBoxSlotAtIndex(b ?? Sav.BlankPKM, from.Box, from.Index, none);
+            result = to;
+        }
+        else if (to.IsParty) // 盒子 → 队伍
+        {
+            var list = PartyList();
+            if (toEmpty)
+            {
+                if (list.Count >= 6)
+                    throw new InvalidOperationException("队伍已经满 6 只了");
+                list.Add(a);
+                result = SlotRef.Party(list.Count - 1);
+                Sav.SetBoxSlotAtIndex(Sav.BlankPKM, from.Box, from.Index, none);
+            }
+            else
+            {
+                list[to.Index] = a;
+                result = to;
+                Sav.SetBoxSlotAtIndex(b!, from.Box, from.Index, none);
+            }
+            WriteParty(list);
+        }
+        else // 队伍 → 盒子
+        {
+            var list = PartyList();
+            if (toEmpty)
+            {
+                if (list.Count <= 1)
+                    throw new InvalidOperationException("队伍里至少要留一只宝可梦");
+                list.RemoveAt(from.Index);
+            }
+            else
+            {
+                list[from.Index] = b!;
+            }
+            Sav.SetBoxSlotAtIndex(a, to.Box, to.Index, none);
+            WriteParty(list);
+            result = to;
+        }
+        MarkDirty();
+        return result;
+    }
+
     public void Delete(SlotRef slot)
     {
         if (slot.IsParty)

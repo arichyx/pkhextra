@@ -1,24 +1,48 @@
 # PKHeX Mac
 
-基于 PKHeX.Core 26.10.18（和 Windows 版 PKHeX.exe 同一个核心库）的 Mac 原生宝可梦存档编辑器，界面是 Avalonia。
+基于 PKHeX.Core 26.10.18（和 Windows 版 PKHeX.exe 同一个核心库）的 Mac 宝可梦存档编辑器。
+
+## 结构
+```
+app/            界面：Tauri 2 + React 19 + TypeScript + Tailwind v4 + shadcn/ui
+  src-tauri/    很薄的一层 Rust：拉起后台进程，转发请求，没保存时拦一下退出
+sidecar/        后台进程（C#）：一行一个 JSON 的请求/响应，所有存档逻辑都在这里
+src/Core/       后台进程和旧版界面共用的 C# 代码（汉化码表、PID 联动、DeSmuME 检测……）
+src/            旧版界面（Avalonia），保留备用
+```
+界面 → `invoke("rpc", {method, params})` → Rust → 后台进程的 stdin；响应从 stdout 回来，
+每条响应都带 `dirty`（有没有没保存的修改）。
 
 ## 能做什么
-- 打开 DeSmuME 的 `.dsv`（会保留 DeSmuME 文件尾），以及 PKHeX 能识别的其它存档
-- 队伍和盒子：查看、修改、新建、删除、复制粘贴、导入/导出 `.pk*`
-- 编辑：种类、形态、昵称、等级/经验、性格、特性、持有物、性别、闪光、精灵球、亲密度、个体值/努力值、招式/PP 提升、原训练家
-- 背包：添加道具、改数量、获得全部道具、排序、清空
-- 训练家：名字、金钱、游戏币、BP、游戏时间
+- 打开 DeSmuME 的 `.dsv`（会保留 DeSmuME 文件尾），以及 PKHeX 能识别的其它存档；也可以直接把文件拖进窗口
+- 队伍和盒子：拖动移动/交换（拖到箭头上换盒子）、新建、删除、复制粘贴、导入/导出 `.pk*`、撤销对某一只的修改
+- 编辑：种类、形态、昵称、等级/经验、性格、特性、持有物、性别、闪光、精灵球、亲密度、个体值/努力值、招式/PP 提升、初训家，一键养成
+- 背包：添加道具、改数量、放入全部道具、批量改数量、排序、清空
+- 训练家：名字、金钱、代币、BP、游戏时间
 - 合法性检查（中文报告）
-- 每次保存前自动备份原存档到 `~/Library/Application Support/PKHeXMac/Backups`
+- DeSmuME 正在玩这个存档时提醒；每次保存前自动备份原存档到 `~/Library/Application Support/PKHeXMac/Backups`
+
+## 宝可梦图片
+程序本身不带任何宝可梦图片，默认显示按属性配色的文字头像。
+如果电脑上有 PKHeX 的源码（kwsch/PKHeX），在“设置”里选它的根目录，就会显示 PKHeX 自带的精灵图
+（读取 `PKHeX.Drawing.PokeSprite/Resources/img` 里的文件，不复制）。
 
 ## 汉化版说明
 - 《白金 简体中文版》：用 `src/Resources/pt_zh_table.txt` 码表读写中文名字。这张码表来自中文修改器 pokesavplat 的 `data.dat`（表名 Pl）。
 - 《魂银中文版》等其它四代汉化版：码表不同，中文昵称会显示成乱码。不改昵称就不会动这些字节，其它修改不受影响。
 - 五代（黑2 等）：文字本来就是 Unicode，中文名字正常显示。
 
-## 重新打包
+## 打包
 ```sh
 ./build-app.sh            # 生成 dist/PKHeX Mac.app
-./build-app.sh --install  # 同时装到 /Applications
+./build-app.sh --install  # 同时装到 /Applications（PKHeX Mac 开着时会拒绝）
+./build-avalonia.sh       # 旧版界面
 ```
-需要 `brew install dotnet`（SDK 11 可以编译 net10.0 目标）。打包出来的 .app 自带运行时。
+需要：`brew install dotnet`（SDK 11 可以编译 net10.0）、Rust、Node + pnpm。打包出来的 .app 什么都自带。
+
+## 开发
+```sh
+cd app && pnpm tauri dev
+```
+开发版里 `window.__pk` 能直接调用 store 里的操作；设置环境变量 `PKHEX_EVAL_FILE=<某个 .js>` 后，
+这个文件一改就会在页面里执行一次（只在 debug 构建里有）。

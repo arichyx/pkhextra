@@ -1,0 +1,213 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { FolderOpenIcon, ImageIcon, XIcon } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
+import { deletePokemon, fail, save, setSpriteRoot, useApp } from "@/lib/store";
+
+/** DeSmuME 正在用这个存档运行游戏时，保存前确认一下。 */
+export function SaveConfirmDialog() {
+  const ask = useApp((s) => s.saveConfirm);
+  const close = () => useApp.setState({ saveConfirm: null });
+  return (
+    <AlertDialog open={!!ask} onOpenChange={(o) => !o && close()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>游戏正在运行这个存档</AlertDialogTitle>
+          <AlertDialogDescription>{ask?.message}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>先不保存</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => {
+              const a = ask;
+              close();
+              if (a) void save({ path: a.path, force: true, thenQuit: a.thenQuit });
+            }}
+          >
+            仍然保存
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** 关窗口 / ⌘Q 时还有没保存的修改。 */
+export function QuitDialog() {
+  const open = useApp((s) => s.quitPrompt);
+  const close = () => useApp.setState({ quitPrompt: false });
+  return (
+    <AlertDialog open={open} onOpenChange={(o) => !o && close()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>还有修改没保存</AlertDialogTitle>
+          <AlertDialogDescription>现在退出的话，这次的修改就没了。</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              close();
+              void invoke("force_quit");
+            }}
+          >
+            不保存，退出
+          </Button>
+          <AlertDialogAction
+            onClick={() => {
+              close();
+              void save({ thenQuit: true });
+            }}
+          >
+            保存并退出
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function DiscardDialog() {
+  const ask = useApp((s) => s.discardAsk);
+  const close = () => useApp.setState({ discardAsk: null });
+  return (
+    <AlertDialog open={!!ask} onOpenChange={(o) => !o && close()}>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>放弃没保存的修改？</AlertDialogTitle>
+          <AlertDialogDescription>当前存档还有修改没保存，继续的话这些修改就没了。</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => {
+              const a = ask;
+              close();
+              if (a) void a();
+            }}
+          >
+            放弃修改
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function DeleteDialog() {
+  const ask = useApp((s) => s.deleteAsk);
+  const close = () => useApp.setState({ deleteAsk: null });
+  return (
+    <AlertDialog open={!!ask} onOpenChange={(o) => !o && close()}>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>放生 {ask?.name}？</AlertDialogTitle>
+          <AlertDialogDescription>没保存之前都可以反悔：重新打开存档就回来了。</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => {
+              const a = ask;
+              close();
+              if (a) void deletePokemon(a.slot);
+            }}
+          >
+            放生
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function SettingsDialog() {
+  const open = useApp((s) => s.settingsOpen);
+  const settings = useApp((s) => s.settings);
+  const [busy, setBusy] = useState(false);
+
+  const pick = async () => {
+    const dir = await openDialog({ directory: true, multiple: false, title: "选择 PKHeX 源码文件夹" });
+    if (typeof dir !== "string") return;
+    setBusy(true);
+    try {
+      await setSpriteRoot(dir);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => useApp.setState({ settingsOpen: o })}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>设置</DialogTitle>
+          <DialogDescription>只影响这台电脑上的 PKHeX Mac。</DialogDescription>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <FieldLabel>宝可梦图片</FieldLabel>
+            <div className="flex items-center gap-2 rounded-lg border bg-black/15 px-3 py-2">
+              <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate font-mono text-xs select-text" title={settings?.spriteDir}>
+                {settings?.spriteDir ?? "未设置（显示文字头像）"}
+              </span>
+              {settings?.spriteRoot && (
+                <Button variant="ghost" size="icon-xs" aria-label="清除" onClick={() => void setSpriteRoot(null).catch(fail)}>
+                  <XIcon />
+                </Button>
+              )}
+            </div>
+            <div>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void pick()}>
+                <FolderOpenIcon data-icon="inline-start" />
+                选择文件夹…
+              </Button>
+            </div>
+            <FieldDescription>
+              程序本身不带任何宝可梦图片。如果你电脑上有 PKHeX 的源码（GitHub 上的 kwsch/PKHeX），选它的根目录，
+              这里就会显示和 PKHeX 一样的精灵图。
+            </FieldDescription>
+          </Field>
+          <FieldSeparator />
+          <Field>
+            <FieldLabel>存档备份</FieldLabel>
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground select-text">
+                {settings?.backupFolder}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => settings && void revealItemInDir(settings.backupFolder).catch(() => fail("还没有备份（第一次保存时才会创建）"))}
+              >
+                在访达中显示
+              </Button>
+            </div>
+            <FieldDescription>每次保存前，都会把原来的存档复制一份到这里。</FieldDescription>
+          </Field>
+        </FieldGroup>
+      </DialogContent>
+    </Dialog>
+  );
+}

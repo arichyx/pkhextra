@@ -1,0 +1,254 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+
+// ───────── 后台进程（C# / PKHeX.Core）返回的数据 ─────────
+
+export type Slot = { party: boolean; box: number; index: number };
+
+export interface SaveListItem {
+  path: string;
+  name: string;
+  modified: string;
+  game?: string;
+  trainer?: string;
+  time?: string;
+}
+
+export interface AppSettings {
+  spriteRoot?: string;
+  spriteDir?: string;
+  backupFolder: string;
+}
+
+export interface SaveInfo {
+  path: string;
+  fileName: string;
+  game: string;
+  generation: number;
+  trainer: string;
+  tid: number;
+  sid: number;
+  boxCount: number;
+  boxSlotCount: number;
+  partyCount: number;
+  currentBox: number;
+  boxNames: string[];
+  chineseTable: boolean;
+  unknownHack: boolean;
+  chineseUnicode: boolean;
+  sprites: boolean;
+  backupFolder: string;
+}
+
+export interface Opt {
+  v: number;
+  t: string;
+}
+export interface MoveOpt extends Opt {
+  type: number;
+}
+export interface BallOpt extends Opt {
+  sprite?: string;
+}
+export interface NatureOpt extends Opt {
+  up: number;
+  down: number;
+}
+
+export interface Lists {
+  species: Opt[];
+  moves: MoveOpt[];
+  items: Opt[];
+  balls: BallOpt[];
+  natures: NatureOpt[];
+  types: string[];
+}
+
+export interface EmptySummary {
+  slot: Slot;
+  empty: true;
+}
+
+export interface FilledSummary {
+  slot: Slot;
+  empty: false;
+  species: number;
+  form: number;
+  name: string;
+  nickname: string;
+  nicknamed: boolean;
+  level: number;
+  shiny: boolean;
+  gender: number;
+  egg: boolean;
+  heldItem: number;
+  heldItemName?: string;
+  types: number[];
+  sprite?: string;
+}
+
+export type Summary = EmptySummary | FilledSummary;
+
+export interface Storage {
+  partyCount: number;
+  party: Summary[];
+  box: number;
+  boxName: string;
+  slots: Summary[];
+}
+
+export interface MoveSlot {
+  id: number;
+  name?: string;
+  type: number;
+  ppUps: number;
+  pp: number;
+  ppMax: number;
+}
+
+export interface Ability {
+  index: number;
+  name: string;
+  hidden: boolean;
+}
+
+export interface Detail {
+  slot: Slot;
+  empty: false;
+  summary: FilledSummary;
+  location: string;
+  format: number;
+  species: number;
+  speciesName: string;
+  form: number;
+  forms: string[];
+  nickname: string;
+  nicknamed: boolean;
+  level: number;
+  exp: number;
+  expLevel: number;
+  expNext: number;
+  expMax: number;
+  nature: number;
+  abilityIndex: number;
+  abilities: Ability[];
+  abilityName?: string;
+  heldItem: number;
+  heldItemName?: string;
+  heldItemSprite?: string;
+  gender: number;
+  dualGender: boolean;
+  shiny: boolean;
+  ball: number;
+  ballSprite?: string;
+  friendship: number;
+  egg: boolean;
+  types: number[];
+  ivs: number[];
+  evs: number[];
+  bases: number[];
+  stats: number[];
+  maxIV: number;
+  maxEV: number;
+  evTotal: number;
+  evMax: number;
+  moves: MoveSlot[];
+  ot: string;
+  otGender: number;
+  tid: number;
+  sid: number;
+  mine: boolean;
+  pid: string;
+  met: string;
+  metLevel: number;
+  legal: boolean;
+  notes: string[];
+  canDelete: boolean;
+  sprite?: string;
+}
+
+export interface EmptyDetail {
+  slot: Slot;
+  empty: true;
+  boxName?: string;
+}
+
+export interface BagItem {
+  id: number;
+  name: string;
+  count: number;
+  max: number;
+  sprite?: string;
+}
+
+export interface Pouch {
+  type: number;
+  name: string;
+  capacity: number;
+  maxCount: number;
+  items: BagItem[];
+  allowed: number[];
+}
+
+export interface Trainer {
+  game: string;
+  name: string;
+  canRename: boolean;
+  maxNameLength: number;
+  gender: number;
+  tid: number;
+  sid: number;
+  money: number;
+  maxMoney: number;
+  coins?: number;
+  maxCoins: number;
+  bp?: number;
+  maxBp: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export type SaveResult =
+  | { status: "confirm"; message: string }
+  | { status: "saved"; path: string; backup?: string; reloadHint: boolean };
+
+export interface EmulatorStatus {
+  running: boolean;
+  holdsThisSave: boolean;
+  busy: boolean;
+  playingThisSave: boolean;
+}
+
+// ───────── 调用 ─────────
+
+export class RpcError extends Error {}
+
+let onDirty: (dirty: boolean) => void = () => {};
+export function setDirtyListener(fn: (dirty: boolean) => void) {
+  onDirty = fn;
+}
+
+interface RpcResponse<T> {
+  result?: T;
+  error?: { message: string };
+  dirty?: boolean;
+}
+
+export async function rpc<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  let r: RpcResponse<T>;
+  try {
+    r = await invoke<RpcResponse<T>>("rpc", { method, params });
+  } catch (e) {
+    throw new RpcError(String(e));
+  }
+  if (typeof r.dirty === "boolean") onDirty(r.dirty);
+  if (r.error) throw new RpcError(r.error.message);
+  return r.result as T;
+}
+
+export const assetUrl = (path?: string) => (path ? convertFileSrc(path) : undefined);
+
+export const sameSlot = (a?: Slot | null, b?: Slot | null) =>
+  !!a && !!b && a.party === b.party && a.index === b.index && (a.party || a.box === b.box);
+
+export const slotKey = (s: Slot) => (s.party ? `p${s.index}` : `b${s.box}-${s.index}`);

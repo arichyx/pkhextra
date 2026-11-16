@@ -61,6 +61,25 @@ public static class Names
         _ => GameInfo.GetVersionName(version),
     };
 
+    public static string PouchName(InventoryType type) => type switch
+    {
+        InventoryType.Items => "道具",
+        InventoryType.KeyItems => "重要物品",
+        InventoryType.TMHMs => "招式机",
+        InventoryType.Medicine => "药品",
+        InventoryType.Berries => "树果",
+        InventoryType.Balls => "精灵球",
+        InventoryType.BattleItems => "对战道具",
+        InventoryType.MailItems => "邮件",
+        InventoryType.PCItems => "电脑",
+        InventoryType.FreeSpace => "自由空间",
+        InventoryType.ZCrystals => "Z 纯晶",
+        InventoryType.Candy => "糖果",
+        InventoryType.Treasure => "宝物",
+        InventoryType.Ingredients => "食材",
+        _ => type.ToString(),
+    };
+
     // 能力值显示顺序（中文习惯）：HP 攻击 防御 特攻 特防 速度
     public static readonly string[] StatNames = ["HP", "攻击", "防御", "特攻", "特防", "速度"];
 

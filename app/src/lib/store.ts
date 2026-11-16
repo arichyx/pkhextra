@@ -1,0 +1,341 @@
+import { invoke } from "@tauri-apps/api/core";
+import { toast } from "sonner";
+import { create } from "zustand";
+import {
+  type AppSettings,
+  type Detail,
+  type EmptyDetail,
+  type EmulatorStatus,
+  type Lists,
+  type SaveInfo,
+  type SaveResult,
+  type Slot,
+  type Storage,
+  type Summary,
+  rpc,
+  sameSlot,
+  setDirtyListener,
+} from "./api";
+
+export type View = "pokemon" | "bag" | "trainer";
+
+interface AppState {
+  info: SaveInfo | null;
+  lists: Lists | null;
+  settings: AppSettings | null;
+  dirty: boolean;
+  view: View;
+  box: number;
+  storage: Storage | null;
+  selected: Slot | null;
+  detail: Detail | EmptyDetail | null;
+  emulator: EmulatorStatus | null;
+  /** 正在等用户确认的保存（模拟器在用这个存档） */
+  saveConfirm: { message: string; path?: string; thenQuit?: boolean } | null;
+  quitPrompt: boolean;
+  settingsOpen: boolean;
+  /** 等用户确认删除的格子 */
+  deleteAsk: { slot: Slot; name: string } | null;
+  /** 有没保存的修改，等用户确认是否放弃 */
+  discardAsk: (() => Promise<void> | void) | null;
+  /** 每次存档内容整体变化（打开、保存、整体操作）时 +1，各页面据此重新拉数据 */
+  epoch: number;
+}
+
+export const useApp = create<AppState>(() => ({
+  info: null,
+  lists: null,
+  settings: null,
+  dirty: false,
+  view: "pokemon",
+  box: 0,
+  storage: null,
+  selected: null,
+  detail: null,
+  emulator: null,
+  saveConfirm: null,
+  quitPrompt: false,
+  settingsOpen: false,
+  deleteAsk: null,
+  discardAsk: null,
+  epoch: 0,
+}));
+
+const set = useApp.setState;
+const get = useApp.getState;
+
+setDirtyListener((dirty) => {
+  if (get().dirty !== dirty) set({ dirty });
+});
+
+export const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
+
+// ───────── 设置 / 精灵图 ─────────
+
+async function applySettings(s: AppSettings) {
+  if (s.spriteDir) await invoke("allow_asset_dir", { path: s.spriteDir }).catch(() => {});
+  set({ settings: s });
+}
+
+export async function loadSettings() {
+  try {
+    await applySettings(await rpc<AppSettings>("settings"));
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function setSpriteRoot(path: string | null) {
+  const s = await rpc<AppSettings>("setSpriteRoot", { path });
+  await applySettings(s);
+  if (get().info) {
+    set((st) => ({ epoch: st.epoch + 1 }));
+    await refreshStorage();
+    await refreshDetail();
+  }
+}
+
+// ───────── 存档 ─────────
+
+export async function openSave(path: string) {
+  try {
+    const info = await rpc<SaveInfo>("open", { path });
+    const lists = await rpc<Lists>("lists");
+    lists.species.sort((a, b) => a.v - b.v); // 种类按图鉴编号排
+    set((st) => ({
+      info,
+      lists,
+      box: info.currentBox,
+      view: st.info ? st.view : "pokemon",
+      selected: null,
+      detail: null,
+      storage: null,
+      epoch: st.epoch + 1,
+    }));
+    await refreshStorage();
+    await select({ party: true, box: 0, index: 0 });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function reloadSave() {
+  const info = get().info;
+  if (info) await openSave(info.path);
+}
+
+export function closeSave() {
+  set((st) => ({ info: null, lists: null, storage: null, selected: null, detail: null, epoch: st.epoch + 1 }));
+}
+
+/** 保存。返回 true 表示真的写进文件了。 */
+export async function save(opts: { path?: string; force?: boolean; thenQuit?: boolean } = {}): Promise<boolean> {
+  try {
+    const r = await rpc<SaveResult>("save", { path: opts.path ?? null, force: !!opts.force });
+    if (r.status === "confirm") {
+      set({ saveConfirm: { message: r.message, path: opts.path, thenQuit: opts.thenQuit } });
+      return false;
+    }
+    const name = r.path.split("/").pop();
+    toast.success(opts.path ? `已另存为 ${name}` : "已保存", {
+      description: r.reloadHint
+        ? "DeSmuME 还开着这个存档：回模拟器重新载入 ROM 就能看到修改。"
+        : r.backup
+          ? "原来的存档已经备份好了。"
+          : undefined,
+    });
+    if (opts.path) {
+      const info = await rpc<SaveInfo>("info").catch(() => null);
+      if (info) set({ info });
+    }
+    if (opts.thenQuit) await invoke("force_quit");
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+}
+
+// ───────── 队伍 / 盒子 ─────────
+
+export async function refreshStorage(box = get().box) {
+  if (!get().info) return;
+  try {
+    const storage = await rpc<Storage>("storage", { box });
+    set({ storage, box: storage.box });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function setBox(box: number) {
+  const n = get().info?.boxCount ?? 1;
+  await refreshStorage(((box % n) + n) % n);
+}
+
+let selectToken = 0;
+export async function select(slot: Slot) {
+  const token = ++selectToken;
+  set({ selected: slot });
+  try {
+    const detail = await rpc<Detail | EmptyDetail>("pokemon", { slot });
+    if (token === selectToken) set({ detail, selected: detail.slot });
+  } catch (e) {
+    if (token === selectToken) fail(e);
+  }
+}
+
+export async function refreshDetail() {
+  const s = get().selected;
+  if (s) await select(s);
+}
+
+/** 把某个格子的概要换成新的（编辑后不用整页重新拉）。 */
+function patchSummary(summary: Summary) {
+  const st = get().storage;
+  if (!st) return;
+  const s = summary.slot;
+  if (s.party) {
+    const party = st.party.slice();
+    party[s.index] = summary;
+    set({ storage: { ...st, party } });
+  } else if (s.box === st.box) {
+    const slots = st.slots.slice();
+    slots[s.index] = summary;
+    set({ storage: { ...st, slots } });
+  }
+}
+
+function applyDetail(detail: Detail | EmptyDetail) {
+  set({ detail, selected: detail.slot });
+  if (!detail.empty) patchSummary(detail.summary);
+}
+
+export async function edit(field: string, value?: unknown, index?: number) {
+  const slot = get().selected;
+  if (!slot) return;
+  try {
+    applyDetail(await rpc<Detail>("edit", { slot, field, value: value ?? null, index: index ?? -1 }));
+  } catch (e) {
+    fail(e);
+    await refreshDetail(); // 把界面恢复成实际的值
+  }
+}
+
+async function afterStructureChange(next?: Slot) {
+  await refreshStorage();
+  if (next) await select(next);
+}
+
+export async function movePokemon(from: Slot, to: Slot) {
+  if (sameSlot(from, to)) return;
+  try {
+    const r = await rpc<{ select: Slot }>("move", { from, to });
+    await afterStructureChange(r.select);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function createPokemon(species: number, level: number) {
+  const slot = get().selected;
+  if (!slot) return;
+  try {
+    const d = await rpc<Detail>("create", { slot, species, level });
+    await afterStructureChange(d.slot);
+    toast.success(`放进了一只 ${d.speciesName}`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** 有没保存的修改时，先问一下再做 action。 */
+export async function guardDirty(action: () => Promise<void> | void) {
+  if (get().dirty) set({ discardAsk: action });
+  else await action();
+}
+
+export function askDelete(slot: Slot, name: string) {
+  set({ deleteAsk: { slot, name } });
+}
+
+export async function deletePokemon(slot = get().selected) {
+  if (!slot) return;
+  try {
+    const r = await rpc<{ select: Slot }>("delete", { slot });
+    await afterStructureChange(r.select);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function revertPokemon() {
+  const slot = get().selected;
+  if (!slot) return;
+  try {
+    const d = await rpc<Detail | EmptyDetail>("revert", { slot });
+    await afterStructureChange(d.slot);
+    toast("已恢复成存档里原来的样子");
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function copyPokemon(slot = get().selected) {
+  if (!slot) return;
+  try {
+    const r = await rpc<{ name: string }>("copy", { slot });
+    toast(`已复制 ${r.name}`, { description: "选一个格子，点“粘贴”放进去。" });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function pastePokemon(slot = get().selected) {
+  if (!slot) return;
+  try {
+    const d = await rpc<Detail>("paste", { slot });
+    await afterStructureChange(d.slot);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function importPokemon(path: string, slot = get().selected) {
+  if (!slot) return;
+  try {
+    const d = await rpc<Detail>("import", { slot, path });
+    await afterStructureChange(d.slot);
+    toast.success(`导入了 ${d.speciesName}`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export async function exportPokemon(path: string, slot = get().selected) {
+  if (!slot) return;
+  try {
+    await rpc("export", { slot, path });
+    toast.success("已导出", { description: path.split("/").pop() });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+// ───────── 模拟器状态 ─────────
+
+export async function pollEmulator() {
+  try {
+    const emulator = await rpc<EmulatorStatus>("emulatorStatus");
+    const prev = get().emulator;
+    if (
+      !prev ||
+      prev.running !== emulator.running ||
+      prev.playingThisSave !== emulator.playingThisSave ||
+      prev.holdsThisSave !== emulator.holdsThisSave
+    )
+      set({ emulator });
+  } catch {
+    // 查不到就算了
+  }
+}

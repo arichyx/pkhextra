@@ -80,8 +80,14 @@ public static class Gen4ChineseCodec
     {
         var codes = new List<ushort>();
         Span<byte> tmp = stackalloc byte[8];
-        foreach (var ch in value)
+        foreach (var rune in value.EnumerateRunes())
         {
+            if (!rune.IsBmp)
+            {
+                error = $"“{rune}” 不在白金汉化版的字库里";
+                return false;
+            }
+            var ch = (char)rune.Value;
             if (TryEncodeChar(ch, out var code))
             {
                 codes.Add(code);

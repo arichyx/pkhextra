@@ -5,3 +5,7 @@ dist/
 node_modules/
 target/
 *.pkhexmac-tmp
+app/src-tauri/binaries/
+app/src-tauri/gen/
+app/src-tauri/icons/ios/
+app/src-tauri/icons/android/
