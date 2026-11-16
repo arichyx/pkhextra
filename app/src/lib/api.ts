@@ -23,8 +23,15 @@ export interface SaveInfo {
   path: string;
   fileName: string;
   game: string;
+  baseGame: string;
   generation: number;
   trainer: string;
+  /** 三代改版：数据来自这个 ROM */
+  rom?: { name: string; path: string };
+  /** 三代改版但还没有 ROM，不能改宝可梦 */
+  needsRom: boolean;
+  /** 能不能做合法性检查（改版游戏不能） */
+  legality: boolean;
   tid: number;
   sid: number;
   boxCount: number;
@@ -61,6 +68,8 @@ export interface Lists {
   balls: BallOpt[];
   natures: NatureOpt[];
   types: string[];
+  /** 四代起可以改成任意特性 */
+  abilities: Opt[];
 }
 
 export interface EmptySummary {
@@ -132,6 +141,11 @@ export interface Detail {
   abilityIndex: number;
   abilities: Ability[];
   abilityName?: string;
+  abilityId: number;
+  /** 能改成任意特性（四代起） */
+  abilityFree: boolean;
+  /** 现在的特性不是这个种类本来的 */
+  abilityCustom: boolean;
   heldItem: number;
   heldItemName?: string;
   heldItemSprite?: string;
@@ -160,7 +174,8 @@ export interface Detail {
   pid: string;
   met: string;
   metLevel: number;
-  legal: boolean;
+  /** 改版游戏不检查，是 undefined */
+  legal?: boolean | null;
   notes: string[];
   canDelete: boolean;
   sprite?: string;
@@ -170,6 +185,8 @@ export interface EmptyDetail {
   slot: Slot;
   empty: true;
   boxName?: string;
+  /** 这里其实有宝可梦，但要 ROM 才认得出来 */
+  needsRom?: boolean;
 }
 
 export interface BagItem {
@@ -213,6 +230,8 @@ export type SaveResult =
   | { status: "saved"; path: string; backup?: string; reloadHint: boolean };
 
 export interface EmulatorStatus {
+  /** DeSmuME 或 mGBA */
+  name?: string;
   running: boolean;
   holdsThisSave: boolean;
   busy: boolean;

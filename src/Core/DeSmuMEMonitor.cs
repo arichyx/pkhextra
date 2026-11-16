@@ -4,22 +4,27 @@ using System.Text.RegularExpressions;
 
 namespace PKHeXMac.Core;
 
-/// <param name="Running">DeSmuME 进程在不在</param>
-/// <param name="HoldsThisSave">DeSmuME 打开着这个存档文件（注意：卸载 ROM 后它也不释放，所以单看这个不够）</param>
+/// <param name="Running">模拟器进程在不在</param>
+/// <param name="HoldsThisSave">模拟器打开着这个存档文件（DeSmuME 卸载 ROM 后也不释放，所以对它单看这个不够）</param>
 /// <param name="Busy">模拟器正在跑游戏（实时 CPU 占用高）</param>
 /// <param name="FilesKnown">能不能查到它打开的文件</param>
-public sealed record EmulatorStatus(bool Running, bool HoldsThisSave, bool Busy, bool FilesKnown)
+/// <param name="Name">DeSmuME 或 mGBA</param>
+public sealed record EmulatorStatus(bool Running, bool HoldsThisSave, bool Busy, bool FilesKnown, string Name = "DeSmuME")
 {
     public static readonly EmulatorStatus None = new(false, false, false, true);
 
     /// <summary>游戏正在用这个存档运行，这时保存会被模拟器覆盖。</summary>
-    public bool IsPlayingThisSave => Running && Busy && (HoldsThisSave || !FilesKnown);
+    public bool IsPlayingThisSave => Running && (IsMGBA
+        ? HoldsThisSave || (!FilesKnown && Busy)   // mGBA 关掉游戏就会放开存档文件
+        : Busy && (HoldsThisSave || !FilesKnown));
+
+    private bool IsMGBA => Name == "mGBA";
 
     /// <summary>模拟器还拿着这个存档，但没在跑（卸载了 ROM 或暂停了）。</summary>
     public bool HoldsButIdle => Running && HoldsThisSave && !Busy;
 }
 
-/// <summary>判断 DeSmuME 是不是正在用某个存档跑游戏。</summary>
+/// <summary>判断模拟器（DeSmuME / mGBA）是不是正在用某个存档跑游戏。</summary>
 public static class DeSmuMEMonitor
 {
     /// <summary>超过一个核心的 10% 就算“在跑游戏”。DS 模拟实际要高得多，暂停/卸载时接近 0。</summary>
@@ -27,10 +32,14 @@ public static class DeSmuMEMonitor
 
     public static EmulatorStatus Check(string? savePath, int sampleMs = 500)
     {
-        List<Process> procs;
+        List<(string Name, Process P)> procs;
         try
         {
-            procs = Process.GetProcesses().Where(IsDeSmuME).ToList();
+            procs = Process.GetProcesses()
+                .Select(p => (Name: EmulatorName(p), P: p))
+                .Where(x => x.Name is not null)
+                .Select(x => (x.Name!, x.P))
+                .ToList();
         }
         catch
         {
@@ -39,16 +48,35 @@ public static class DeSmuMEMonitor
         if (procs.Count == 0)
             return EmulatorStatus.None;
 
-        bool busy = IsBusy(procs, sampleMs);
-        var open = GetOpenFiles(procs.Select(p => p.Id));
-        bool holds = savePath is not null && open is not null && open.Any(f => SamePath(f, savePath));
-        return new EmulatorStatus(true, holds, busy, open is not null);
+        // 开着好几个模拟器时，优先看拿着这个存档的那个；都没拿就按扩展名猜
+        var groups = procs.GroupBy(x => x.Name).ToList();
+        var openByName = groups.ToDictionary(g => g.Key, g => GetOpenFiles(g.Select(x => x.P.Id)));
+        bool Holds(string name) => savePath is not null && openByName[name] is { } open && open.Any(f => SamePath(f, savePath));
+        string preferred = savePath is not null && savePath.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) ? "mGBA" : "DeSmuME";
+        var chosen = groups.FirstOrDefault(g => Holds(g.Key))
+            ?? groups.FirstOrDefault(g => g.Key == preferred)
+            ?? groups[0];
+
+        bool busy = IsBusy(chosen.Select(x => x.P).ToList(), sampleMs);
+        var files = openByName[chosen.Key];
+        return new EmulatorStatus(true, Holds(chosen.Key), busy, files is not null, chosen.Key);
     }
 
-    private static bool IsDeSmuME(Process p)
+    private static string? EmulatorName(Process p)
     {
-        try { return p.ProcessName.Contains("DeSmuME", StringComparison.OrdinalIgnoreCase); }
-        catch { return false; }
+        try
+        {
+            var n = p.ProcessName;
+            if (n.Contains("DeSmuME", StringComparison.OrdinalIgnoreCase))
+                return "DeSmuME";
+            if (n.Equals("mGBA", StringComparison.OrdinalIgnoreCase))
+                return "mGBA";
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static bool IsBusy(List<Process> procs, int sampleMs)

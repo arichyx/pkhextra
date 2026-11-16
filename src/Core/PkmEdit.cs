@@ -66,12 +66,47 @@ public static class PkmEdit
                 return;
             }
         }
-        ApplyPidTraits(pk, pk.Nature, pk.Gender, index, pk.IsShiny);
+        ApplyPidTraits(pk, pk.Nature, pk.Gender, index, pk.IsShiny, keepCustomAbility: false);
     }
 
-    /// <summary>重新随机一个 PID，满足指定的性格、性别、特性栏位和是否闪光。</summary>
-    public static void ApplyPidTraits(PKM pk, Nature nature, byte gender, int abilityIndex, bool shiny)
+    /// <summary>四代起存档里直接存特性编号，可以改成任何特性（三代只存“第几个特性”，改不了）。</summary>
+    public static bool CanSetAnyAbility(PKM pk) => pk.Format >= 4;
+
+    /// <summary>这个特性是不是这个种类本来就有的。</summary>
+    public static bool IsSpeciesAbility(PKM pk, int ability) =>
+        pk.PersonalInfo is IPersonalAbility12 pa && pa.GetIndexOfAbility(ability) >= 0;
+
+    /// <summary>
+    /// 直接指定特性编号。是本种类的特性就按正常方式设置（PID 跟着对上），
+    /// 不是的话直接写进去（不合法，进化后游戏会按种类重新分配）。
+    /// </summary>
+    public static void SetAbilityId(PKM pk, int ability)
     {
+        if (!CanSetAnyAbility(pk))
+            throw new InvalidOperationException("三代的存档只记录“第几个特性”，不能改成别的特性");
+        if (pk.PersonalInfo is IPersonalAbility12 pa)
+        {
+            int idx = pa.GetIndexOfAbility(ability);
+            if (idx >= 0)
+            {
+                SetAbilityIndex(pk, idx);
+                return;
+            }
+        }
+        if (pk is PK5 pk5)
+            pk5.HiddenAbility = false;
+        pk.Ability = ability;
+    }
+
+    /// <summary>
+    /// 重新随机一个 PID，满足指定的性格、性别、特性栏位和是否闪光。
+    /// genderRatio 不传就用 PKHeX 的种类数据（改版游戏要传 ROM 里的）。
+    /// keepCustomAbility：原来是改过的特性（不是本种类的）就保留它。
+    /// </summary>
+    public static void ApplyPidTraits(PKM pk, Nature nature, byte gender, int abilityIndex, bool shiny,
+        byte? genderRatio = null, bool keepCustomAbility = true)
+    {
+        int customAbility = keepCustomAbility && CanSetAnyAbility(pk) && !IsSpeciesAbility(pk, pk.Ability) ? pk.Ability : -1;
         if (!PidDrivesTraits(pk))
         {
             pk.Nature = nature;
@@ -81,7 +116,7 @@ public static class PkmEdit
             return;
         }
 
-        var ratio = pk.PersonalInfo.Gender;
+        var ratio = genderRatio ?? pk.PersonalInfo.Gender;
         gender = ratio switch
         {
             PersonalInfo.RatioMagicGenderless => 2,
@@ -127,6 +162,8 @@ public static class PkmEdit
         else if (abilityIndex > 1)
             abilityIndex = 0;
         pk.RefreshAbility(abilityIndex);
+        if (customAbility > 0)
+            pk.Ability = customAbility;
     }
 
     private static byte GenderFromPid(uint pid, byte ratio) => ratio switch
@@ -153,7 +190,7 @@ public static class PkmEdit
         if (IsDualGender(pk) && pk.Gender <= 1)
             gender = pk.Gender;
         if (PidDrivesTraits(pk))
-            ApplyPidTraits(pk, pk.Nature, gender, Math.Min(abilityIndex, pk.PersonalInfo.AbilityCount - 1), pk.IsShiny);
+            ApplyPidTraits(pk, pk.Nature, gender, Math.Min(abilityIndex, pk.PersonalInfo.AbilityCount - 1), pk.IsShiny, keepCustomAbility: false);
         else
         {
             pk.Gender = gender;

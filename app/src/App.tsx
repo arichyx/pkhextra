@@ -39,7 +39,7 @@ import { PokemonEditor } from "@/views/pokemon-editor";
 import { StoragePanel } from "@/views/storage-panel";
 import { TrainerView } from "@/views/trainer-view";
 import { WelcomeView, pickAndOpen } from "@/views/welcome-view";
-import { closeSave, guardDirty, importPokemon, loadSettings, openSave, pollEmulator, reloadSave, save, useApp, type View } from "@/lib/store";
+import { closeSave, guardDirty, importPokemon, loadSettings, openSave, pollEmulator, reloadSave, save, setRom, useApp, type View } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const NAV: { id: View; label: string; icon: typeof BoxesIcon; hint: string }[] = [
@@ -68,9 +68,13 @@ function Sidebar() {
       </div>
 
       <div className="mx-3 mb-4 flex flex-col gap-3 rounded-2xl bg-gradient-to-br from-primary/16 via-white/[0.03] to-violet-500/10 p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.06)]">
-        <div className="flex items-center justify-between">
-          <span className="rounded-md bg-black/25 px-2 py-0.5 text-xs font-semibold">{info.game}</span>
-          <span className="text-[11px] text-muted-foreground">第 {info.generation} 世代</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate rounded-md bg-black/25 px-2 py-0.5 text-xs font-semibold" title={info.rom?.path}>
+            {info.game}
+          </span>
+          <span className="shrink-0 text-[11px] text-muted-foreground">
+            {info.rom ? `${info.baseGame}改版` : `第 ${info.generation} 世代`}
+          </span>
         </div>
         <div className="flex flex-col gap-0.5">
           <span className="truncate text-[15px] font-semibold">{info.trainer}</span>
@@ -106,11 +110,11 @@ function Sidebar() {
         <div className="mb-1 flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] text-muted-foreground">
           <MonitorPlayIcon className="size-3.5" />
           {emulator?.playingThisSave ? (
-            <span className="text-warning">DeSmuME 正在玩这个存档</span>
+            <span className="text-warning">{emulator.name ?? "模拟器"} 正在玩这个存档</span>
           ) : emulator?.running ? (
-            <span>DeSmuME 开着，没在玩这个存档</span>
+            <span>{emulator.name ?? "模拟器"} 开着，没在玩这个存档</span>
           ) : (
-            <span>DeSmuME 没在运行</span>
+            <span>模拟器没在运行</span>
           )}
         </div>
         <Button variant="ghost" size="sm" className="justify-start" onClick={() => useApp.setState({ settingsOpen: true })}>
@@ -191,15 +195,38 @@ function Header() {
 }
 
 function EmulatorBanner() {
-  const playing = useApp((s) => s.emulator?.playingThisSave);
-  if (!playing) return null;
+  const emulator = useApp((s) => s.emulator);
+  if (!emulator?.playingThisSave) return null;
+  const mgba = emulator.name === "mGBA";
   return (
     <div className="px-6 pb-3">
       <Alert className="border-warning/30 bg-warning/8">
         <TriangleAlertIcon className="text-warning" />
-        <AlertTitle>DeSmuME 正在运行这个存档</AlertTitle>
+        <AlertTitle>{emulator.name ?? "模拟器"} 正在运行这个存档</AlertTitle>
         <AlertDescription>
-          可以先改，但保存前请在模拟器里 “文件 → 关闭 ROM”（或退出模拟器），不然游戏下次存档会把修改覆盖掉。
+          {mgba
+            ? "可以先改，但保存前请在 mGBA 里关闭游戏（或退出 mGBA），不然游戏下次存档会把修改覆盖掉。改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。"
+            : "可以先改，但保存前请在模拟器里 “文件 → 关闭 ROM”（或退出模拟器），不然游戏下次存档会把修改覆盖掉。"}
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
+/** 三代改版但没找到 ROM：提示去选。 */
+function RomBanner() {
+  const needsRom = useApp((s) => s.info?.needsRom);
+  if (!needsRom) return null;
+  return (
+    <div className="px-6 pb-3">
+      <Alert className="border-primary/30 bg-primary/8">
+        <TriangleAlertIcon className="text-primary" />
+        <AlertTitle>这个存档是改版游戏，需要对应的 ROM</AlertTitle>
+        <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span>改版加了原版没有的宝可梦和招式，要读 ROM 里的数据才能正确显示和修改。也可以把 .gba 文件拖进窗口。</span>
+          <Button size="sm" onClick={() => void setRom()}>
+            选择 ROM 文件…
+          </Button>
         </AlertDescription>
       </Alert>
     </div>
@@ -214,6 +241,7 @@ function Workspace() {
       <main className="flex min-w-0 flex-1 flex-col">
         <Header />
         <EmulatorBanner />
+        <RomBanner />
         {view === "pokemon" && (
           <div className="flex min-h-0 flex-1">
             <StoragePanel />
@@ -248,6 +276,8 @@ function useGlobalEffects() {
           if (path) {
             if (/\.(p[kab]\d|[bcrx]k\d)$/i.test(path) && useApp.getState().info) {
               void importPokemon(path);
+            } else if (/\.gba$/i.test(path) && useApp.getState().info?.generation === 3) {
+              void setRom(path);
             } else {
               void guardDirty(() => openSave(path));
             }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import {
   ArrowDownIcon,
@@ -46,6 +46,7 @@ import {
   importPokemon,
   pastePokemon,
   revertPokemon,
+  setRom,
   useApp,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -97,6 +98,7 @@ async function importHere() {
 }
 
 function Hero({ d }: { d: Detail }) {
+  const hackRom = useApp((s) => s.info?.rom);
   const c1 = typeColor(d.types[0]);
   const c2 = typeColor(d.types[1] ?? d.types[0]);
   const glyph = d.egg ? "蛋" : (Array.from(d.speciesName)[0] ?? "");
@@ -129,7 +131,9 @@ function Hero({ d }: { d: Detail }) {
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{d.location}</span>
             <span className="opacity-50">·</span>
-            <span className="tabular font-mono">No.{String(d.species).padStart(3, "0")}</span>
+            <span className="tabular font-mono" title={hackRom ? "游戏内部编号" : undefined}>
+              {hackRom ? `#${d.species}` : `No.${String(d.species).padStart(3, "0")}`}
+            </span>
           </div>
           <div className="flex items-baseline gap-2">
             <h1 className="truncate text-[26px] leading-tight font-semibold tracking-tight">{d.nickname || d.speciesName}</h1>
@@ -151,7 +155,7 @@ function Hero({ d }: { d: Detail }) {
                 闪光
               </Badge>
             )}
-            {d.legal ? (
+            {d.legal == null ? null : d.legal ? (
               <Badge variant="secondary" className="h-6 gap-1 rounded-full px-2.5 text-success">
                 <BadgeCheckIcon data-icon="inline-start" />
                 合法
@@ -389,8 +393,54 @@ function SummaryTab({ d }: { d: Detail }) {
   );
 }
 
-/** 特性：两个特性同名（三、四代很常见）就只显示一个，不让人以为有得选。 */
+/**
+ * 四代起：存档里直接存特性编号，可以改成任何特性（本种类的特性排在前面）。
+ * 三代：只能在本种类的特性里选。
+ */
 function AbilityPicker({ d }: { d: Detail }) {
+  const all = useApp((s) => s.lists?.abilities);
+  const own = useMemo(() => new Map(d.abilities.map((a) => [a.name, a.hidden] as const)), [d.abilities]);
+  const options = useMemo(() => {
+    if (!all) return [];
+    const mine = d.abilities
+      .map((a) => all.find((o) => o.t === a.name))
+      .filter((o, i, arr): o is NonNullable<typeof o> => !!o && arr.indexOf(o) === i);
+    return [...mine, ...all.filter((o) => !mine.includes(o))];
+  }, [all, d.abilities]);
+
+  if (d.abilityFree && options.length > 0)
+    return (
+      <SearchSelect
+        options={options}
+        value={d.abilityId}
+        onChange={(v) => v !== d.abilityId && void edit("abilityId", v)}
+        searchPlaceholder="搜索特性…"
+        width={280}
+        renderOption={(o) => (
+          <span className="flex w-full items-center justify-between gap-2">
+            {o.t}
+            {own.has(o.t) && (
+              <span className="text-[10px] text-muted-foreground">{own.get(o.t) ? "本来的梦特性" : "本来就有"}</span>
+            )}
+          </span>
+        )}
+        renderValue={(o) => (
+          <>
+            {o?.t ?? d.abilityName ?? "—"}
+            {d.abilityCustom && (
+              <span className="rounded bg-warning/15 px-1.5 text-[10px] text-warning" title="进化后游戏会按种类重新分配特性">
+                改过
+              </span>
+            )}
+          </>
+        )}
+      />
+    );
+  return <OwnAbilityPicker d={d} />;
+}
+
+/** 只在本种类特性里选。两个特性同名（三、四代很常见）就只显示一个，不让人以为有得选。 */
+function OwnAbilityPicker({ d }: { d: Detail }) {
   const choices = d.abilities.filter((a, i, all) => all.findIndex((b) => b.name === a.name && b.hidden === a.hidden) === i);
   const current = d.abilities.find((a) => a.index === d.abilityIndex);
   const currentKey = current ? `${current.name}|${current.hidden}` : "";
@@ -762,6 +812,22 @@ function EmptySlot({ d }: { d: EmptyDetail }) {
   const [level, setLevel] = useState(5);
   const where = d.slot.party ? `队伍第 ${d.slot.index + 1} 位` : `${d.boxName ?? "盒子"} · 第 ${d.slot.index + 1} 格`;
 
+  if (d.needsRom)
+    return (
+      <Empty className="surface flex-none rounded-3xl py-14">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ShieldAlertIcon />
+          </EmptyMedia>
+          <EmptyTitle>认不出这只宝可梦</EmptyTitle>
+          <EmptyDescription>这个存档是改版游戏，它加了原版没有的种类。选一下对应的 ROM（.gba），就能按 ROM 里的数据显示和修改。</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button onClick={() => void setRom()}>选择 ROM 文件…</Button>
+        </EmptyContent>
+      </Empty>
+    );
+
   return (
     <Empty className="surface flex-none rounded-3xl py-14">
       <EmptyHeader>
@@ -805,7 +871,9 @@ function EmptySlot({ d }: { d: EmptyDetail }) {
 
 export function PokemonEditor() {
   const detail = useApp((s) => s.detail);
-  const [tab, setTab] = useState("summary");
+  const legality = useApp((s) => s.info?.legality ?? true);
+  const [tabState, setTab] = useState("summary");
+  const tab = !legality && tabState === "legality" ? "summary" : tabState;
 
   if (!detail)
     return (
@@ -828,7 +896,7 @@ export function PokemonEditor() {
               <TabsTrigger value="stats">能力值</TabsTrigger>
               <TabsTrigger value="moves">招式</TabsTrigger>
               <TabsTrigger value="origin">来历</TabsTrigger>
-              <TabsTrigger value="legality">合法性</TabsTrigger>
+              {legality && <TabsTrigger value="legality">合法性</TabsTrigger>}
             </TabsList>
             <div className="surface rounded-3xl p-6">
               <TabsContent value="summary">
@@ -843,9 +911,11 @@ export function PokemonEditor() {
               <TabsContent value="origin">
                 <OriginTab d={detail} />
               </TabsContent>
-              <TabsContent value="legality">
-                <LegalityTab d={detail} />
-              </TabsContent>
+              {legality && (
+                <TabsContent value="legality">
+                  <LegalityTab d={detail} />
+                </TabsContent>
+              )}
             </div>
           </Tabs>
         </>

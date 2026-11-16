@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { create } from "zustand";
 import {
@@ -114,6 +115,26 @@ export async function openSave(path: string) {
     }));
     await refreshStorage();
     await select({ party: true, box: 0, index: 0 });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** 三代改版：选对应的 ROM（.gba），种类、招式等按 ROM 里的数据显示。 */
+export async function setRom(path?: string) {
+  try {
+    if (!path) {
+      const picked = await openDialog({ multiple: false, directory: false, title: "选择这个存档对应的 ROM", filters: [{ name: "GBA ROM", extensions: ["gba"] }] });
+      if (typeof picked !== "string") return;
+      path = picked;
+    }
+    const info = await rpc<SaveInfo>("setRom", { path });
+    const lists = await rpc<Lists>("lists");
+    lists.species.sort((a, b) => a.v - b.v);
+    set((st) => ({ info, lists, detail: null, epoch: st.epoch + 1 }));
+    await refreshStorage();
+    await select(get().selected ?? { party: true, box: 0, index: 0 });
+    toast.success(`已读取 ROM：${info.rom?.name ?? ""}`);
   } catch (e) {
     fail(e);
   }

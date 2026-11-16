@@ -43,15 +43,15 @@ public sealed class SpriteLocator(string? root)
         return ok ? full : null;
     }
 
-    public string? For(PKM pk)
+    public string? For(PKM pk) => For(pk.Species, pk.Form, pk.Gender == 1, pk.IsShiny, pk.IsEgg);
+
+    public string? For(ushort sp, byte form, bool isFemale, bool shiny, bool egg)
     {
-        if (Root is null || pk.Species == 0)
+        if (Root is null || sp == 0)
             return null;
-        if (pk.IsEgg)
+        if (egg)
             return Find(Pokemon, "b_egg.png");
-        var sp = pk.Species;
-        var form = pk.Form;
-        var female = pk.Gender == 1 ? "f" : "";
+        var female = isFemale ? "f" : "";
         var names = new List<string>();
         if (form != 0)
         {
@@ -61,7 +61,7 @@ public sealed class SpriteLocator(string? root)
         names.Add($"b_{sp}{female}");
         names.Add($"b_{sp}");
 
-        if (pk.IsShiny)
+        if (shiny)
         {
             foreach (var n in names)
             {
@@ -86,6 +86,29 @@ public sealed class SpriteLocator(string? root)
 public sealed class Settings
 {
     public string? SpriteRoot { get; set; }
+
+    /// <summary>存档 → 手动选的 ROM（三代改版）。</summary>
+    public Dictionary<string, string> Roms { get; set; } = [];
+
+    /// <summary>最近打开的存档（新的在前）。</summary>
+    public List<string> Recent { get; set; } = [];
+
+    public void AddRecent(string path)
+    {
+        lock (Recent)
+        {
+            Recent.RemoveAll(p => string.Equals(p, path, StringComparison.Ordinal));
+            Recent.Insert(0, path);
+            if (Recent.Count > 8)
+                Recent.RemoveRange(8, Recent.Count - 8);
+        }
+    }
+
+    public string[] RecentSnapshot()
+    {
+        lock (Recent)
+            return [.. Recent];
+    }
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

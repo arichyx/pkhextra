@@ -28,6 +28,72 @@ public sealed class Session
 
     public PlayerBag Bag { get; private set; }
 
+    /// <summary>三代中文改版：种类、招式、名字都按 ROM 里的数据处理。</summary>
+    public Gen3Hack? Hack { get; private set; }
+
+    /// <summary>看起来是三代改版游戏，但还没有对应的 ROM（这时不能改宝可梦）。</summary>
+    public bool NeedsRom { get; private set; }
+
+    public void AttachRom(Gen3Rom? rom)
+    {
+        Hack = rom is not null && Sav is SAV3 s3 ? new Gen3Hack(rom, s3) : null;
+        NeedsRom = Hack is null && Sav is SAV3 && LooksLikeGen3Hack();
+    }
+
+    /// <summary>有原版没有的种类编号（绿宝石 252~276 是空位），或者名字是中文编码。</summary>
+    private bool LooksLikeGen3Hack()
+    {
+        int chinese = 0;
+        foreach (var pk in RawAll())
+        {
+            if (pk is not PK3 p)
+                continue;
+            if (p.SpeciesInternal is >= 252 and <= 276 or > 411)
+                return true;
+            if (p.NicknameTrash[0] is >= 0x01 and <= 0x1E && ++chinese >= 2)
+                return true;
+        }
+        return false;
+    }
+
+    private IEnumerable<PKM> RawAll()
+    {
+        foreach (var pk in Sav.PartyData)
+            yield return pk;
+        for (int b = 0; b < Sav.BoxCount; b++)
+        {
+            foreach (var pk in Sav.GetBoxData(b))
+            {
+                if (HasMon(pk))
+                    yield return pk;
+            }
+        }
+    }
+
+    /// <summary>这个位置有没有宝可梦。三代看内部编号（改版新加的种类 PKHeX 换算不出全国编号）。</summary>
+    public bool HasMon(PKM pk) => pk is PK3 p ? p.SpeciesInternal != 0 : pk.Species != 0;
+
+    public string SpeciesName(PKM pk) => Hack?.SpeciesName(pk) ?? (pk.IsEgg ? "蛋" : Names.Species(pk.Species));
+
+    public string ItemName(int item) => Hack?.Rom.ItemName(item) ?? Names.Item(item);
+
+    /// <summary>
+    /// PKHeX 写队伍时，种类换算成 0 的（改版新加的种类）会被当成空位，把队伍数量改小。改版存档写完再改回来。
+    /// </summary>
+    private void ForcePartyCount(int count)
+    {
+        var prop = typeof(SaveFile).GetProperty(nameof(SaveFile.PartyCount))!;
+        prop.GetSetMethod(nonPublic: true)!.Invoke(Sav, [count]);
+    }
+
+    private void ResetPartyStats(PKM pk)
+    {
+        if (Hack is { } h)
+            h.ResetPartyStats(pk);
+        else
+            pk.ResetPartyStats();
+    }
+
     public event Action? DirtyChanged;
 
     public static string BackupFolder { get; } = Path.Combine(
@@ -116,7 +182,7 @@ public sealed class Session
 
     public bool IsEmpty(SlotRef slot) => slot.IsParty
         ? slot.Index >= Sav.PartyCount
-        : Get(slot).Species == 0;
+        : !HasMon(Get(slot));
 
     /// <summary>写入一只宝可梦。队伍里不能留空位，返回实际写入的位置。</summary>
     public SlotRef Set(SlotRef slot, PKM pk)
@@ -124,8 +190,11 @@ public sealed class Session
         if (slot.IsParty)
         {
             int index = Math.Min(slot.Index, Sav.PartyCount);
-            pk.ResetPartyStats();
+            int count = Sav.PartyCount;
+            ResetPartyStats(pk);
             Sav.SetPartySlotAtIndex(pk, index);
+            if (Hack is not null)
+                ForcePartyCount(Math.Max(count, index + 1));
             slot = SlotRef.Party(index);
         }
         else
@@ -148,7 +217,10 @@ public sealed class Session
             if (i < list.Count)
             {
                 var pk = list[i];
-                pk.ForcePartyData();
+                if (Hack is null)
+                    pk.ForcePartyData();
+                else if (!pk.PartyStatsPresent)
+                    ResetPartyStats(pk);
                 Sav.SetPartySlotAtIndex(pk, i, EntityImportSettings.None);
             }
             else
@@ -156,6 +228,8 @@ public sealed class Session
                 Sav.SetPartySlotAtIndex(Sav.BlankPKM, i, EntityImportSettings.None);
             }
         }
+        if (Hack is not null)
+            ForcePartyCount(list.Count);
     }
 
     /// <summary>
@@ -237,7 +311,13 @@ public sealed class Session
 
     public void Delete(SlotRef slot)
     {
-        if (slot.IsParty)
+        if (slot.IsParty && Hack is not null)
+        {
+            var list = PartyList();
+            list.RemoveAt(slot.Index);
+            WriteParty(list);
+        }
+        else if (slot.IsParty)
             Sav.DeletePartySlot(slot.Index);
         else
             Sav.SetBoxSlotAtIndex(Sav.BlankPKM, slot.Box, slot.Index, EntityImportSettings.None);
@@ -247,18 +327,22 @@ public sealed class Session
     // ───────────── 名字（处理汉化编码） ─────────────
 
     public string GetNickname(PKM pk) =>
+        Hack is { } h ? h.Nickname(pk) :
         UseChineseTable && pk is PK4 ? Gen4ChineseCodec.GetString(pk.NicknameTrash) : pk.Nickname;
 
     public string GetOT(PKM pk) =>
+        Hack is { } h ? h.OT(pk) :
         UseChineseTable && pk is PK4 ? Gen4ChineseCodec.GetString(pk.OriginalTrainerTrash) : pk.OriginalTrainerName;
 
-    public string TrainerName => UseChineseTable && Sav is SAV4 s4
+    public string TrainerName => Hack is { } h ? h.TrainerName : UseChineseTable && Sav is SAV4 s4
         ? Gen4ChineseCodec.GetString(s4.OriginalTrainerTrash)
         : Sav.OT;
 
     public bool TrySetNickname(PKM pk, string value, out string error)
     {
         error = "";
+        if (Hack is { } h)
+            return h.TrySetNickname(pk, value, out error);
         if (UseChineseTable && pk is PK4)
         {
             if (!Gen4ChineseCodec.TrySetString(pk.NicknameTrash, value, pk.MaxStringLengthNickname, pk.Language, out error))
@@ -280,6 +364,8 @@ public sealed class Session
     public bool TrySetOT(PKM pk, string value, out string error)
     {
         error = "";
+        if (Hack is { } h)
+            return h.TrySetOT(pk, value, out error);
         if (UseChineseTable && pk is PK4)
             return Gen4ChineseCodec.TrySetString(pk.OriginalTrainerTrash, value, pk.MaxStringLengthTrainer, pk.Language, out error);
         if (value.Length > pk.MaxStringLengthTrainer)
@@ -294,6 +380,11 @@ public sealed class Session
     /// <summary>恢复成“没起昵称”，名字=种类名。白金汉化版写中文名。</summary>
     public void ResetNickname(PKM pk)
     {
+        if (Hack is { } h)
+        {
+            h.ResetNickname(pk);
+            return;
+        }
         if (UseChineseTable && pk is PK4)
         {
             var name = Names.Species(pk.Species);
@@ -317,7 +408,7 @@ public sealed class Session
         if (HasUnknownHackEncoding)
         {
             // 这个汉化版的中文编码不认识，用英文名（字母能正常显示）
-            pk.Nickname = SpeciesName.GetSpeciesNameGeneration(pk.Species, (int)LanguageID.English, pk.Format);
+            pk.Nickname = PKHeX.Core.SpeciesName.GetSpeciesNameGeneration(pk.Species, (int)LanguageID.English, pk.Format);
             pk.IsNicknamed = false;
             return;
         }
@@ -327,6 +418,11 @@ public sealed class Session
     /// <summary>把训练家改成存档主人（原样复制名字字节，汉化名字不会坏）。</summary>
     public void SetOwnerToSave(PKM pk)
     {
+        if (Hack is { } h)
+        {
+            h.SetOwnerToSave(pk);
+            return;
+        }
         switch (Sav)
         {
             case SAV4 s4 when pk is PK4:
@@ -353,7 +449,7 @@ public sealed class Session
         {
             name = "";
         }
-        if (string.IsNullOrWhiteSpace(name) || HasUnknownHackEncoding || UseChineseTable)
+        if (string.IsNullOrWhiteSpace(name) || HasUnknownHackEncoding || UseChineseTable || Hack is not null || NeedsRom)
             return $"盒子 {box + 1}";
         return $"{box + 1}. {name}";
     }
@@ -362,6 +458,8 @@ public sealed class Session
 
     public PKM CreatePokemon(ushort species, byte level)
     {
+        if (Hack is { } h)
+            return h.Create(species, level, Sav.PartyCount > 0 ? Sav.GetPartySlotAtIndex(0) : null);
         var pk = Sav.BlankPKM;
         EntityTemplates.TemplateFields(pk, Sav);
         pk.Species = species;
