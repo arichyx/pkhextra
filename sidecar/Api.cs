@@ -818,9 +818,11 @@ public sealed class Api
     /// <summary>改 ROM 前：模拟器开着这个游戏就不能改。</summary>
     private static void NeedRomClosed(Session s, Gen3Hack h)
     {
-        var rom = DeSmuMEMonitor.Check(h.Rom.FilePath, 200);
-        var sav = DeSmuMEMonitor.Check(s.FilePath, 200);
-        if (rom.Running && rom.HoldsThisSave || sav.IsPlayingThisSave)
+        var rom = DeSmuMEMonitor.Check(h.Rom.FilePath, 300);
+        var sav = DeSmuMEMonitor.Check(s.FilePath, 300);
+        // mGBA 关掉游戏（Shutdown）后会放开存档，但 ROM 还映射在内存里（lsof 里是 txt），
+        // 这时 CPU 接近 0。所以光“拿着 ROM”不算，要拿着 ROM 并且在跑才算
+        if (sav.IsPlayingThisSave || rom.Running && rom.HoldsThisSave && rom.Busy)
             throw new ApiError($"{(sav.IsPlayingThisSave ? sav.Name : rom.Name)} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。");
     }
 
