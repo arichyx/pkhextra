@@ -152,12 +152,24 @@ export function RomAbilityDialog() {
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="flex flex-col gap-2">
-              <p>GBA 游戏的存档里只记“用第 1 个还是第 2 个特性”，具体是什么特性写在 ROM 里。所以要直接改 ROM 文件：</p>
+              <p>
+                GBA 游戏的存档里没有“特性编号”，只记“用这个种类的第 1 个还是第 2 个特性”，具体是什么特性写在 ROM 的种类数据里。
+                所以要把 ROM 里{ask?.speciesName}的第 2 个特性改掉，再让这只用第 2 个：
+              </p>
               <ul className="list-disc pl-5">
+                {ask?.replaced ? (
+                  <li>
+                    你其他用第 2 个特性（{ask.replaced}）的{ask.speciesName}也会一起变成{ask.abilityName}。
+                  </li>
+                ) : (
+                  <li>
+                    {ask?.speciesName}原来只有一个特性，你其他的{ask?.speciesName}不受影响。
+                  </li>
+                )}
                 <li>
-                  游戏里<b className="text-foreground">所有{ask?.speciesName}</b>的第 2 个特性都会变成{ask?.abilityName}
-                  {ask?.replaced ? `（原来是${ask.replaced}）` : ""}，包括野生的和你盒子里的。
+                  以后遇到的野生的、对手的{ask?.speciesName}，大约一半会是{ask?.abilityName}。
                 </li>
+                <li>进化后用的是进化型自己的第 2 个特性，不会带过去。</li>
                 <li>ROM 马上就改好，不用等保存存档；第一次改之前会先把原版 ROM 备份到“存档备份”文件夹。</li>
                 <li>改之前要先在模拟器里关闭这个游戏。</li>
               </ul>
