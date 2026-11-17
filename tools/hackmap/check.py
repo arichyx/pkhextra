@@ -17,7 +17,7 @@
 import json, os, re, struct, subprocess, sys, tempfile, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CACHE = os.path.expanduser("~/Library/Caches/PKHeXMac/hackmap")
+CACHE = os.path.expanduser("~/Library/Caches/PKHeXtra/hackmap")
 SOURCES = {
     "battle_moves.h": "https://raw.githubusercontent.com/pret/pokeemerald/master/src/data/battle_moves.h",
     "battle_move_effects.h": "https://raw.githubusercontent.com/pret/pokeemerald/master/include/constants/battle_move_effects.h",

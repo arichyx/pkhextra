@@ -292,7 +292,7 @@ export function SettingsDialog() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>设置</DialogTitle>
-          <DialogDescription>只影响这台电脑上的 PKHeX Mac。</DialogDescription>
+          <DialogDescription>只影响这台电脑上的 PKHeXtra。</DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field>

@@ -1,6 +1,6 @@
-# PKHeX Mac
+# PKHeXtra
 
-基于 PKHeX.Core 26.10.18（和 Windows 版 PKHeX.exe 同一个核心库）的 Mac 宝可梦存档编辑器。
+基于 PKHeX.Core 26.10.18（和 Windows 版 PKHeX.exe 同一个核心库）的 Mac 宝可梦存档编辑器，原来叫 PKHeX Mac。
 
 ## 结构
 ```
@@ -20,7 +20,7 @@ src/            旧版界面（Avalonia），保留备用
 - 背包：添加道具、改数量、放入全部道具、批量改数量、排序、清空
 - 训练家：名字、金钱、代币、BP、游戏时间
 - 合法性检查（中文报告）
-- DeSmuME 正在玩这个存档时提醒；每次保存前自动备份原存档到 `~/Library/Application Support/PKHeXMac/Backups`
+- DeSmuME 正在玩这个存档时提醒；每次保存前自动备份原存档到 `~/Library/Application Support/PKHeXtra/Backups`
 
 ## 宝可梦图片
 程序本身不带任何宝可梦图片，默认显示按属性配色的文字头像。
@@ -39,8 +39,8 @@ src/            旧版界面（Avalonia），保留备用
 
 ## 打包
 ```sh
-./build-app.sh            # 生成 dist/PKHeX Mac.app
-./build-app.sh --install  # 同时装到 /Applications（PKHeX Mac 开着时会拒绝）
+./build-app.sh            # 生成 dist/PKHeXtra.app
+./build-app.sh --install  # 同时装到 /Applications，换掉改名前的 PKHeX Mac.app（开着时会拒绝）
 ./build-avalonia.sh       # 旧版界面
 ```
 需要：`brew install dotnet`（SDK 11 可以编译 net10.0）、Rust、Node + pnpm。打包出来的 .app 什么都自带。

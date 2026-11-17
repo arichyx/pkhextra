@@ -1,6 +1,6 @@
 #!/bin/zsh
-# 打包 “PKHeX Mac.app”（Tauri 界面 + C# 后台进程，全部自带，不需要另外装 dotnet / node）
-# 用法：./build-app.sh            → 生成到 ./dist/PKHeX Mac.app
+# 打包 “PKHeXtra.app”（Tauri 界面 + C# 后台进程，全部自带，不需要另外装 dotnet / node）
+# 用法：./build-app.sh            → 生成到 ./dist/PKHeXtra.app
 #       ./build-app.sh --install  → 同时复制到 /Applications（旧版还开着时会拒绝覆盖）
 set -euo pipefail
 
@@ -8,7 +8,8 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 export DOTNET_ROOT="${DOTNET_ROOT:-/opt/homebrew/opt/dotnet/libexec}"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
-APP_NAME="PKHeX Mac"
+APP_NAME="PKHeXtra"
+OLD_NAME="PKHeX Mac"   # 改名前的名字：安装时一起换掉
 DIST="$ROOT/dist"
 TAURI="$ROOT/app/src-tauri"
 TRIPLE="aarch64-apple-darwin"
@@ -41,14 +42,17 @@ codesign --force --deep --sign - "$DIST/$APP_NAME.app" >/dev/null 2>&1
 echo "    $DIST/$APP_NAME.app"
 
 if [[ "${1:-}" == "--install" ]]; then
-  if pgrep -f "$APP_NAME.app/Contents/MacOS/" >/dev/null; then
-    echo "!! $APP_NAME 正在运行，先退出它再安装。" >&2
-    exit 1
-  fi
+  for name in "$APP_NAME" "$OLD_NAME"; do
+    if pgrep -f "$name.app/Contents/MacOS/" >/dev/null; then
+      echo "!! $name 正在运行，先退出它再安装。" >&2
+      exit 1
+    fi
+  done
   TARGET="/Applications"
   [[ -w "$TARGET" ]] || TARGET="$HOME/Applications"
   mkdir -p "$TARGET"
   rm -rf "$TARGET/$APP_NAME.app"
+  [[ -d "$TARGET/$OLD_NAME.app" ]] && rm -rf "$TARGET/$OLD_NAME.app" && echo "==> 删掉了改名前的 $TARGET/$OLD_NAME.app"
   cp -R "$DIST/$APP_NAME.app" "$TARGET/"
   echo "==> 已安装到 $TARGET/$APP_NAME.app"
 fi

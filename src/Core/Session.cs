@@ -96,9 +96,7 @@ public sealed class Session
 
     public event Action? DirtyChanged;
 
-    public static string BackupFolder { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "Library", "Application Support", "PKHeXMac", "Backups");
+    public static string BackupFolder { get; } = Path.Combine(AppData.Folder, "Backups");
 
     /// <summary>每个存档保留最近几份备份。</summary>
     public static int KeepBackups { get; set; } = 3;

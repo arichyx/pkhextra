@@ -99,7 +99,7 @@ export function WelcomeView() {
         <header className="flex items-center gap-5">
           <BrandMark size={72} className="drop-shadow-[0_14px_30px_rgb(240_80_110/0.35)]" />
           <div className="flex flex-col gap-1">
-            <h1 className="text-3xl font-semibold tracking-tight">PKHeX Mac</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">PKHeXtra</h1>
             <p className="text-muted-foreground">宝可梦存档编辑器 · 支持 DeSmuME 和 mGBA · 基于 PKHeX.Core</p>
           </div>
         </header>

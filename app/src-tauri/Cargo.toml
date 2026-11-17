@@ -1,7 +1,7 @@
 [package]
-name = "pkhex-mac"
+name = "pkhextra"
 version = "0.2.0"
-description = "PKHeX Mac — 宝可梦存档编辑器"
+description = "PKHeXtra — 宝可梦存档编辑器"
 edition = "2024"
 
 [lib]

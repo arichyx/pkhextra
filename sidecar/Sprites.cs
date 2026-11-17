@@ -82,7 +82,7 @@ public sealed class SpriteLocator(string? root)
     public string? Ball(int ball) => ball > 0 ? Find(Balls, $"_ball{ball}.png") : null;
 }
 
-/// <summary>设置，存在 ~/Library/Application Support/PKHeXMac/settings.json。</summary>
+/// <summary>设置，存在 ~/Library/Application Support/PKHeXtra/settings.json。</summary>
 public sealed class Settings
 {
     public string? SpriteRoot { get; set; }
@@ -123,9 +123,7 @@ public sealed class Settings
             return [.. Recent.Where(p => !IsTemp(p))];
     }
 
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "Library", "Application Support", "PKHeXMac", "settings.json");
+    private static readonly string FilePath = Path.Combine(PKHeXMac.Core.AppData.Folder, "settings.json");
 
     public static Settings Load()
     {
