@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Reflection;
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 《口袋妖怪白金 简体中文版》汉化码表。
@@ -19,7 +19,7 @@ public static class Gen4ChineseCodec
 
     static Gen4ChineseCodec()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PKHeXMac.pt_zh_table.txt")
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PKHeXtra.pt_zh_table.txt")
             ?? throw new InvalidOperationException("缺少汉化码表资源");
         using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } line)

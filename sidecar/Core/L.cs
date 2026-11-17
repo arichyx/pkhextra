@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>界面语言。给用户看的文字都写成 L.T("中文", "English")，两种写在一起，不会漏翻。</summary>
 public static class L

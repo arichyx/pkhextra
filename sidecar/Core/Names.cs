@@ -1,14 +1,6 @@
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
-
-/// <summary>下拉框里的一项（显示文字 + 数值）。</summary>
-public sealed class Option(string text, int value)
-{
-    public string Text { get; } = text;
-    public int Value { get; } = value;
-    public override string ToString() => Text;
-}
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 游戏文本（种类、招式、特性、道具……）来自 PKHeX.Core 自带的资源：
@@ -64,9 +56,6 @@ public static class Names
                 zh[i] = name;
         return zh;
     }
-
-    public static List<Option> ToOptions(IEnumerable<ComboItem> items) =>
-        items.Select(i => new Option(i.Text, i.Value)).ToList();
 
     public static string Species(int species) =>
         (uint)species < S.Species.Count ? S.Species[species] : $"#{species}";
@@ -182,21 +171,4 @@ public static class Names
         InventoryType.Ingredients => L.T("食材", "Ingredients"),
         _ => type.ToString(),
     };
-
-    /// <summary>能力值显示顺序：HP 攻击 防御 特攻 特防 速度（旧版界面在用）。</summary>
-    public static string[] StatNames => L.En
-        ? ["HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed"]
-        : ["HP", "攻击", "防御", "特攻", "特防", "速度"];
-
-    /// <summary>性格名 + 加减的能力，例如 “固执 (+攻击 −特攻)”。</summary>
-    public static string NatureLabel(int nature)
-    {
-        var name = (uint)nature < S.Natures.Count ? S.Natures[nature] : nature.ToString();
-        int up = nature / 5, down = nature % 5;
-        if (up == down)
-            return L.T($"{name} (无修正)", $"{name} (neutral)");
-        // PKHeX 的性格表顺序：攻击 防御 速度 特攻 特防
-        string[] order = L.En ? ["Atk", "Def", "Spe", "SpA", "SpD"] : ["攻击", "防御", "速度", "特攻", "特防"];
-        return $"{name} (+{order[up]} −{order[down]})";
-    }
 }

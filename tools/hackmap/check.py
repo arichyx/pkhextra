@@ -1,6 +1,6 @@
 #!/usr/bin/env python3 -I
 """
-用数据核对改版对照表（src/Resources/hacks/*.json）。只读，不改 ROM。
+用数据核对改版对照表（sidecar/Resources/hacks/*.json）。只读，不改 ROM。
 
     python3 -I tools/hackmap/check.py <改版.gba> [对照表.json]
 
@@ -106,7 +106,7 @@ def main():
         print(__doc__)
         return 2
     rom_path = sys.argv[1]
-    map_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "src/Resources/hacks/漆黑的魅影.json")
+    map_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "sidecar/Resources/hacks/漆黑的魅影.json")
     M = json.load(open(map_path, encoding="utf-8"))
 
     with tempfile.TemporaryDirectory() as tmp:

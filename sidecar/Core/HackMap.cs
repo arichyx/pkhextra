@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
-/// 改版 ROM 的编号 → 官方名字对照表（src/Resources/hacks/*.json，每条都用数据核对过，见 tools/hackmap）。
+/// 改版 ROM 的编号 → 官方名字对照表（sidecar/Resources/hacks/*.json，每条都用数据核对过，见 tools/hackmap）。
 /// 只在 ROM 同一编号的名字和表里一致时才用这一条；对不上返回 null，调用方退回按名字猜。
 /// </summary>
 public sealed class HackMap
@@ -38,7 +38,7 @@ public sealed class HackMap
     {
         var asm = typeof(HackMap).Assembly;
         var maps = new List<HackMap>();
-        foreach (var res in asm.GetManifestResourceNames().Where(r => r.StartsWith("PKHeXMac.hacks.", StringComparison.Ordinal)))
+        foreach (var res in asm.GetManifestResourceNames().Where(r => r.StartsWith("PKHeXtra.hacks.", StringComparison.Ordinal)))
         {
             try
             {

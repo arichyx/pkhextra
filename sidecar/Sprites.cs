@@ -1,7 +1,7 @@
 using System.Text.Json;
 using PKHeX.Core;
 
-namespace PKHeXMac.Sidecar;
+namespace PKHeXtra.Sidecar;
 
 /// <summary>
 /// 从用户自己提供的 PKHeX 仓库里找精灵图（程序本身不带任何图片）。
@@ -126,7 +126,7 @@ public sealed class Settings
             return [.. Recent.Where(p => !IsTemp(p))];
     }
 
-    private static readonly string FilePath = Path.Combine(PKHeXMac.Core.AppData.Folder, "settings.json");
+    private static readonly string FilePath = Path.Combine(PKHeXtra.Core.AppData.Folder, "settings.json");
 
     public static Settings Load()
     {

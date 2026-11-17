@@ -3,9 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using PKHeX.Core;
-using PKHeXMac.Core;
+using PKHeXtra.Core;
 
-namespace PKHeXMac.Sidecar;
+namespace PKHeXtra.Sidecar;
 
 /// <summary>给用户看的错误（中文）。</summary>
 public sealed class ApiError(string message) : Exception(message);

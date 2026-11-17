@@ -1,4 +1,4 @@
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>程序自己的数据文件夹 ~/Library/Application Support/PKHeXtra（设置、存档备份、ROM 备份）。</summary>
 public static class AppData

@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 中文 GBA 改版（口袋群星式汉化）用的文字编码。
@@ -208,7 +208,6 @@ public sealed class Gen3Rom
     public int SpeciesCount { get; }
     public int MoveCount { get; }
     public int ItemCount { get; }
-    public bool HasLearnsets => _learnsets is not null;
 
     private readonly string?[] _species;
     private readonly byte[] _personal;
@@ -726,9 +725,6 @@ public sealed class Gen3Rom
 
     public IEnumerable<(int Id, string Name)> AllItems() =>
         Enumerable.Range(1, ItemCount - 1).Where(i => _items[i] is not null).Select(i => (i, _items[i]!));
-
-    /// <summary>按道具编号排的名字数组（背包“按名字排序”用）。</summary>
-    public string[] ItemNameArray() => [.. Enumerable.Range(0, ItemCount).Select(i => _items[i] ?? "")];
 
     /// <summary>升到这个等级时会的最后 4 个招式。</summary>
     public ushort[] LevelUpMoves(int species, int level)

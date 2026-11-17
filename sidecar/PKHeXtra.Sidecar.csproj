@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 后台进程：Tauri 界面通过标准输入输出（一行一个 JSON）调用 PKHeX.Core -->
+  <!-- 后台进程：Tauri 界面通过标准输入输出（一行一个 JSON）调用 PKHeX.Core。
+       目录下的 .cs（包括 Core/）都会自动编译进来，不用一个个列。 -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -8,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <AssemblyName>pkhex-sidecar</AssemblyName>
-    <RootNamespace>PKHeXMac.Sidecar</RootNamespace>
+    <RootNamespace>PKHeXtra.Sidecar</RootNamespace>
     <RollForward>Major</RollForward>
     <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
@@ -16,9 +17,8 @@
 
   <ItemGroup>
     <PackageReference Include="PKHeX.Core" Version="26.10.18" />
-    <Compile Include="../src/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../src/Resources/pt_zh_table.txt" LogicalName="PKHeXMac.pt_zh_table.txt" />
-    <EmbeddedResource Include="../src/Resources/hacks/*.json" LogicalName="PKHeXMac.hacks.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources/pt_zh_table.txt" LogicalName="PKHeXtra.pt_zh_table.txt" />
+    <EmbeddedResource Include="Resources/hacks/*.json" LogicalName="PKHeXtra.hacks.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

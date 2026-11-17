@@ -15,7 +15,7 @@ TAURI="$ROOT/app/src-tauri"
 TRIPLE="aarch64-apple-darwin"
 
 echo "==> 编译后台进程（C# / PKHeX.Core，单文件，自带运行时）"
-dotnet publish "$ROOT/sidecar/PKHeXMac.Sidecar.csproj" -c Release -r osx-arm64 --self-contained true \
+dotnet publish "$ROOT/sidecar/PKHeXtra.Sidecar.csproj" -c Release -r osx-arm64 --self-contained true \
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none \
   -o "$DIST/sidecar" >/dev/null

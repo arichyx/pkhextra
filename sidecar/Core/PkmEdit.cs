@@ -1,6 +1,6 @@
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 修改宝可梦的常用操作。

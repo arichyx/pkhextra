@@ -1,6 +1,6 @@
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 用 ROM 里的数据处理三代存档里的宝可梦（中文改版）。

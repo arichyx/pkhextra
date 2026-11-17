@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <param name="Running">模拟器进程在不在</param>
 /// <param name="HoldsThisSave">模拟器打开着这个存档文件（DeSmuME 卸载 ROM 后也不释放，所以对它单看这个不够）</param>
@@ -19,9 +19,6 @@ public sealed record EmulatorStatus(bool Running, bool HoldsThisSave, bool Busy,
         : Busy && (HoldsThisSave || !FilesKnown));
 
     private bool IsMGBA => Name == "mGBA";
-
-    /// <summary>模拟器还拿着这个存档，但没在跑（卸载了 ROM 或暂停了）。</summary>
-    public bool HoldsButIdle => Running && HoldsThisSave && !Busy;
 }
 
 /// <summary>判断模拟器（DeSmuME / mGBA）是不是正在用某个存档跑游戏。</summary>

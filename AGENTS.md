@@ -25,21 +25,25 @@ app/                Tauri 2 + React 19 + TypeScript + Vite + Tailwind v4 + shadc
   src/views/        welcome, Pokémon editor, boxes, bag, trainer, dialogs
   src/assets/app-icon.svg  the only icon source file
   src-tauri/        thin Rust layer: starts the backend, forwards JSON lines, blocks quitting with unsaved changes
-sidecar/            C# backend process (net10.0). Dispatch in Api.cs lists every request method
-src/Core/           C# shared by the backend and the old UI
-  Session.cs        open/save, automatic backups, finding DeSmuME and mGBA saves
-  DeSmuMEMonitor.cs whether an emulator is currently playing this save
-  Gen3Rom.cs        reads Gen 3 ROM hacks (moves, abilities, items, species data, text encoding)
-  Gen3Hack.cs       Pokémon in Gen 3 ROM-hack saves
-  HackMap.cs        hack ID → official name tables (src/Resources/hacks/*.json)
-  HackNames.cs      each hack species/move/ability/item → its official Chinese and English name
-  FanNames.cs       fan-translated names → official IDs (fallback when the table has no entry)
-  Names.cs          official names (PKHeX zh-Hans plus item fixes from 52poke, and en)
-  L.cs              backend UI language, L.T("中文", "English")
-  Gen4ChineseCodec.cs  Platinum fan-translation character table (src/Resources/pt_zh_table.txt)
-  AppData.cs        data folder ~/Library/Application Support/PKHeXtra
-src/                old Avalonia UI, kept as a fallback, no longer developed
-tools/hackmap/      tools that check the hack name tables
+sidecar/            C# backend process (net10.0); every .cs under it is compiled in
+  Program.cs        stdin/stdout loop: reads a request line, runs it, writes a response line
+  Api.cs            Dispatch lists every request method; turns PKHeX objects into JSON for the UI
+  Sprites.cs        settings.json and the user's sprite folder
+  Core/             save logic on top of PKHeX.Core:
+    Session.cs          open/save, automatic backups, finding DeSmuME and mGBA saves
+    PkmEdit.cs          field edits on one Pokémon (Gen 3–5 PID-linked nature/gender/ability/shiny, suggested moves)
+    DeSmuMEMonitor.cs   whether an emulator is currently playing this save
+    Gen3Rom.cs          reads Gen 3 ROM hacks (moves, abilities, items, species data, text encoding)
+    Gen3Hack.cs         Pokémon in Gen 3 ROM-hack saves
+    HackMap.cs          hack ID → official name tables (Resources/hacks/*.json)
+    HackNames.cs        each hack species/move/ability/item → its official Chinese and English name
+    FanNames.cs         fan-translated names → official IDs (fallback when the table has no entry)
+    Names.cs            official names (PKHeX zh-Hans plus item fixes from 52poke, and en)
+    L.cs                backend UI language, L.T("中文", "English")
+    Gen4ChineseCodec.cs Platinum fan-translation character table (Resources/pt_zh_table.txt)
+    AppData.cs          data folder ~/Library/Application Support/PKHeXtra
+  Resources/        embedded into the backend: pt_zh_table.txt, hacks/*.json
+tools/hackmap/      tools that check the hack name tables (dump/ compiles sidecar/Core/*.cs too)
 packaging/make-icon.sh  regenerates app/src-tauri/icons/* from the SVG
 ```
 
@@ -47,7 +51,8 @@ Requests are one JSON object per line: `{"id":1,"method":"open","params":{...}}`
 
 ## Commands
 
-Needs `brew install dotnet` (SDK 11 builds net10.0), Rust, and Node + pnpm.
+Building needs `brew install dotnet` (SDK 11 builds net10.0), Rust, and Node + pnpm.
+The packaged `.app` needs none of them: `build-app.sh` publishes the backend as one self-contained executable (with its own .NET runtime) inside the bundle. It is built for Apple silicon (arm64) only.
 The scripts set `DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` themselves. Running a net10 program on its own needs `DOTNET_ROLL_FORWARD=Major`.
 
 ```sh
@@ -61,7 +66,7 @@ python3 -I tools/hackmap/check.py "<hack.gba>" [table.json]   # read-only, never
 Checks:
 - Frontend: `cd app && pnpm exec tsc --noEmit`
 - Rust: `cd app/src-tauri && cargo check`
-- C#: `dotnet build sidecar/PKHeXMac.Sidecar.csproj -o <temp folder>`. Don't output into `dist/dev-sidecar`, or the dev build swaps to it right away.
+- C#: `dotnet build sidecar/PKHeXtra.Sidecar.csproj -o <temp folder>`. Don't output into `dist/dev-sidecar`, or the dev build swaps to it right away.
 - Backend on its own (keep HOME isolated):
 
 ```sh
@@ -99,7 +104,7 @@ printf '{"id":1,"method":"listSaves","params":{}}\n' | HOME=<temp folder> DOTNET
 
 - Official Chinese names come from PKHeX's bundled zh-Hans, which matches 52poke's Simplified Chinese. Only 9 item names differ; `Names.ItemFixes` corrects them.
   - When checking 52poke, request `/zh-hans/...` pages. The default address shows Traditional-Chinese wording and can't be used as is.
-- **Gen 3 hack name mapping is defined only by `src/Resources/hacks/<hack>.json`.**
+- **Gen 3 hack name mapping is defined only by `sidecar/Resources/hacks/<hack>.json`.**
   - Each entry `[hack name, official name]` is keyed by ID. An empty string means the entry is hack-original with no official counterpart.
   - An entry applies only when the ROM's name at that ID matches the table.
   - After editing a table, run `tools/hackmap/check.py`; it must report 0 problems.
@@ -133,7 +138,7 @@ printf '{"id":1,"method":"listSaves","params":{}}\n' | HOME=<temp folder> DOTNET
 
 ## Commits
 
-- Develop on the `tauri-ui` branch. `main` is the old Avalonia version, kept as a fallback.
+- Develop on the `tauri-ui` branch. `main` still has the old Avalonia version (removed from `tauri-ui`), kept only as a fallback.
 - Commit messages are in Chinese: the first line says what changed, the body says why.
 - Don't commit build output (`dist/`, `target/`, `bin/`, `obj/`, `app/src-tauri/binaries/`).
 - Do commit `app/src-tauri/icons/`: they are generated by `make-icon.sh` and not regenerated when packaging.

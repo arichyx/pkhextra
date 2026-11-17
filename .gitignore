@@ -4,7 +4,7 @@ obj/
 dist/
 node_modules/
 target/
-*.pkhexmac-tmp
+*.pkhextra-tmp
 app/src-tauri/binaries/
 app/src-tauri/gen/
 app/src-tauri/icons/ios/

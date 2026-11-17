@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>某个位置：队伍第 Index 只，或第 Box 个盒子的第 Index 格。</summary>
 public readonly record struct SlotRef(bool IsParty, int Box, int Index)
@@ -585,7 +585,7 @@ public sealed class Session
         }
 
         var data = Sav.Write();
-        var tmp = targetPath + ".pkhexmac-tmp";
+        var tmp = targetPath + ".pkhextra-tmp";
         File.WriteAllBytes(tmp, data.ToArray());
         File.Move(tmp, targetPath, overwrite: true);
 

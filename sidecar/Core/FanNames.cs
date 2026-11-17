@@ -1,6 +1,6 @@
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 早期民间汉化（口袋群星等，GBA 中文改版常用）的特性、招式译名 → 官方编号。

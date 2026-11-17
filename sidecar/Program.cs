@@ -2,8 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
-using PKHeXMac.Core;
-using PKHeXMac.Sidecar;
+using PKHeXtra.Core;
+using PKHeXtra.Sidecar;
 
 // 协议：每行一个 JSON。
 //   请求 {"id": 1, "method": "open", "params": {...}}

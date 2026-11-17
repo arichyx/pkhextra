@@ -1,6 +1,6 @@
 using System.Text.Json;
 using PKHeX.Core;
-using PKHeXMac.Core;
+using PKHeXtra.Core;
 
 // 用法：dotnet run --project tools/hackmap/dump -- <改版.gba> <输出.json>
 if (args.Length != 2)

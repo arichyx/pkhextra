@@ -13,7 +13,7 @@ DEV="$ROOT/dist/dev-sidecar"
 build_sidecar() {
   local out="$DEV/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$DEV"
-  dotnet build "$ROOT/sidecar/PKHeXMac.Sidecar.csproj" -c Debug -o "$out" -v q >/dev/null
+  dotnet build "$ROOT/sidecar/PKHeXtra.Sidecar.csproj" -c Debug -o "$out" -v q >/dev/null
   ln -sfn "$out" "$DEV/current"
   # 只留最近 5 份（还在运行的旧后台可能在用）
   local old=("$DEV"/2*(N/On[6,-1]))

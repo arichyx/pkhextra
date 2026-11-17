@@ -1,6 +1,6 @@
 using PKHeX.Core;
 
-namespace PKHeXMac.Core;
+namespace PKHeXtra.Core;
 
 /// <summary>
 /// 三代改版 ROM 里每个种类、招式、特性、道具对应的官方名字（中文和英文）。
@@ -18,7 +18,7 @@ public sealed class HackNames
     public HackNames(Gen3Rom rom)
     {
         _rom = rom;
-        // 先查这个改版的对照表（src/Resources/hacks，按编号写死、用数据核对过）；表里没有或名字对不上的才按下面的规则猜
+        // 先查这个改版的对照表（Resources/hacks，按编号写死、用数据核对过）；表里没有或名字对不上的才按下面的规则猜
         var map = HackMap.For(rom);
 
         // 种类：按种族值和属性认出来的官方种类。认出的是其他形态（例如 白色酋雷姆）时，英文名带上形态，免得和原形态重名
