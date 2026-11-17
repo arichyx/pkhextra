@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 824">
+  <!-- PKHeXtra 图标（原创）：红白球 + 六边形按钮（HeX）+ 闪光（Xtra）。改了之后跑 packaging/make-icon.sh -->
+  <defs>
+    <clipPath id="tile"><rect width="824" height="824" rx="185"/></clipPath>
+    <clipPath id="ball"><circle cx="412" cy="412" r="290"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2f5c"/>
+      <stop offset="1" stop-color="#0f1124"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="412" cy="390" r="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff4d6d" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ff4d6d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="floor">
+      <stop offset="0" stop-color="#000" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7a6e"/>
+      <stop offset="1" stop-color="#e0243d"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cfd4e4"/>
+    </linearGradient>
+    <radialGradient id="shade" cx="330" cy="300" r="440" gradientUnits="userSpaceOnUse">
+      <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".35"/>
+    </radialGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9deeb"/>
+    </linearGradient>
+    <radialGradient id="spark">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ffd166" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="824" height="824" fill="url(#bg)"/>
+    <rect width="824" height="824" fill="url(#glow)"/>
+    <ellipse cx="412" cy="722" rx="230" ry="34" fill="url(#floor)"/>
+    <g clip-path="url(#ball)">
+      <rect x="122" y="122" width="580" height="290" fill="url(#red)"/>
+      <rect x="122" y="412" width="580" height="290" fill="url(#white)"/>
+      <rect x="122" y="122" width="580" height="580" fill="url(#shade)"/>
+      <rect x="122" y="380" width="580" height="64" fill="#161a2e"/>
+    </g>
+    <circle cx="412" cy="412" r="282" fill="none" stroke="#161a2e" stroke-width="16"/>
+    <ellipse cx="300" cy="240" rx="120" ry="52" transform="rotate(-32 300 240)" fill="url(#gloss)"/>
+    <polygon points="524,412 468,509 356,509 300,412 356,315 468,315" fill="#161a2e" stroke="#161a2e" stroke-width="18" stroke-linejoin="round"/>
+    <polygon points="494,412 453,483 371,483 330,412 371,341 453,341" fill="url(#btn)" stroke="#e9ecf5" stroke-width="10" stroke-linejoin="round"/>
+    <polygon points="462,412 437,455.3 387,455.3 362,412 387,368.7 437,368.7" fill="none" stroke="#c3c9da" stroke-width="7" stroke-linejoin="round"/>
+    <circle cx="676" cy="170" r="110" fill="url(#spark)"/>
+    <path d="M676 92 Q690 156 754 170 Q690 184 676 248 Q662 184 598 170 Q662 156 676 92Z" fill="#ffe28a"/>
+    <path d="M752 270 Q758 296 784 302 Q758 308 752 334 Q746 308 720 302 Q746 296 752 270Z" fill="#fff3c4"/>
+    <rect x="1.5" y="1.5" width="821" height="821" rx="183.5" fill="none" stroke="url(#edge)" stroke-width="3"/>
+  </g>
+</svg>

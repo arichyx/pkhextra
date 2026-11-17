@@ -1,5 +1,5 @@
 [package]
-name = "pkhextra"
+name = "PKHeXtra"   # 开发版没有打包，Dock 和菜单栏直接显示可执行文件名，所以用大小写正确的名字
 version = "0.2.0"
 description = "PKHeXtra — 宝可梦存档编辑器"
 edition = "2024"

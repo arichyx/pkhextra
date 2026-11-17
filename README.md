@@ -42,6 +42,7 @@ src/            旧版界面（Avalonia），保留备用
 ./build-app.sh            # 生成 dist/PKHeXtra.app
 ./build-app.sh --install  # 同时装到 /Applications，换掉改名前的 PKHeX Mac.app（开着时会拒绝）
 ./build-avalonia.sh       # 旧版界面
+./packaging/make-icon.sh  # 改了图标（app/src/assets/app-icon.svg）后重新生成 app/src-tauri/icons，需要 Chrome
 ```
 需要：`brew install dotnet`（SDK 11 可以编译 net10.0）、Rust、Node + pnpm。打包出来的 .app 什么都自带。
 

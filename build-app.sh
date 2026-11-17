@@ -22,13 +22,6 @@ dotnet publish "$ROOT/sidecar/PKHeXMac.Sidecar.csproj" -c Release -r osx-arm64 -
 mkdir -p "$TAURI/binaries"
 cp "$DIST/sidecar/pkhex-sidecar" "$TAURI/binaries/pkhex-sidecar-$TRIPLE"
 
-echo "==> 生成图标"
-swiftc -O "$ROOT/packaging/make-icon.swift" -o "$DIST/make-icon" 2>/dev/null
-"$DIST/make-icon" "$DIST/icon1024.png"
-(cd "$ROOT/app" && pnpm tauri icon "$DIST/icon1024.png" -o "$TAURI/icons" >/dev/null)
-rm -f "$DIST/make-icon" "$DIST/icon1024.png"
-rm -rf "$TAURI/icons/ios" "$TAURI/icons/android"   # 只要 macOS 的
-
 echo "==> 编译界面（Tauri）"
 cd "$ROOT/app"
 [[ -d node_modules ]] || pnpm install --frozen-lockfile
