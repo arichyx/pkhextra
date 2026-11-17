@@ -18,6 +18,7 @@ import {
   sameSlot,
   setDirtyListener,
 } from "./api";
+import { type Lang, applyLang, getLang, t } from "./i18n";
 
 export type View = "pokemon" | "bag" | "trainer";
 
@@ -82,7 +83,27 @@ export const fail = (e: unknown) => toast.error(e instanceof Error ? e.message :
 
 async function applySettings(s: AppSettings) {
   if (s.spriteDir) await invoke("allow_asset_dir", { path: s.spriteDir }).catch(() => {});
+  // 语言以后台为准（没选过就是系统语言）。旧版后台没有这一项（开发版换后台之前）
+  if (s.language && s.language !== getLang()) applyLang(s.language);
   set({ settings: s });
+}
+
+/** 切换界面语言：后台的游戏名字（种类、招式……）和界面文字一起换，打开着的存档重新拉一遍数据。 */
+export async function setLanguage(lang: Lang) {
+  try {
+    const s = await rpc<AppSettings>("setLanguage", { language: lang });
+    applyLang(lang);
+    set({ settings: s });
+    const { info, selected, box } = get();
+    if (!info) return;
+    const [next, lists] = await Promise.all([rpc<SaveInfo>("info"), rpc<Lists>("lists")]);
+    lists.species.sort((a, b) => a.v - b.v);
+    set((st) => ({ info: next, lists, epoch: st.epoch + 1 }));
+    await refreshStorage(box);
+    if (selected) await select(selected);
+  } catch (e) {
+    fail(e);
+  }
 }
 
 export async function loadSettings() {
@@ -149,7 +170,7 @@ async function showSave(info: SaveInfo) {
 export async function setRom(path?: string) {
   try {
     if (!path) {
-      const picked = await openDialog({ multiple: false, directory: false, title: "选择这个存档对应的 ROM", filters: [{ name: "GBA ROM", extensions: ["gba"] }] });
+      const picked = await openDialog({ multiple: false, directory: false, title: t("选择这个存档对应的 ROM", "Choose the ROM for this save"), filters: [{ name: "GBA ROM", extensions: ["gba"] }] });
       if (typeof picked !== "string") return;
       path = picked;
     }
@@ -159,7 +180,7 @@ export async function setRom(path?: string) {
     set((st) => ({ info, lists, detail: null, epoch: st.epoch + 1 }));
     await refreshStorage();
     await select(get().selected ?? { party: true, box: 0, index: 0 });
-    toast.success(`已读取 ROM：${info.rom?.name ?? ""}`);
+    toast.success(t(`已读取 ROM：${info.rom?.name ?? ""}`, `Loaded ROM: ${info.rom?.name ?? ""}`));
   } catch (e) {
     fail(e);
   }
@@ -183,11 +204,11 @@ export async function save(opts: { path?: string; force?: boolean; thenQuit?: bo
       return false;
     }
     const name = r.path.split("/").pop();
-    toast.success(opts.path ? `已另存为 ${name}` : "已保存", {
+    toast.success(opts.path ? t(`已另存为 ${name}`, `Saved as ${name}`) : t("已保存", "Saved"), {
       description: r.reloadHint
-        ? "DeSmuME 还开着这个存档：回模拟器重新载入 ROM 就能看到修改。"
+        ? t("DeSmuME 还开着这个存档：回模拟器重新载入 ROM 就能看到修改。", "DeSmuME still has this save open: reload the ROM in the emulator to see the changes.")
         : r.backup
-          ? "原来的存档已经备份好了。"
+          ? t("原来的存档已经备份好了。", "The previous save has been backed up.")
           : undefined,
     });
     if (opts.path) {
@@ -274,9 +295,9 @@ export async function patchRomAbility(slot: Slot, ability: number) {
     const r = await rpc<{ detail: Detail; backup?: string }>("patchRomAbility", { slot, ability });
     if (sameSlot(get().selected, slot)) applyDetail(r.detail);
     await refreshStorage();
-    toast.success(`特性改成了${r.detail.abilityName ?? ""}`, {
-      description: r.backup ? "原版 ROM 已备份到“存档备份”文件夹。" : undefined,
-      action: { label: "ROM 修改记录", onClick: () => useApp.setState({ romEditsOpen: true }) },
+    toast.success(t(`特性改成了${r.detail.abilityName ?? ""}`, `Ability changed to ${r.detail.abilityName ?? ""}`), {
+      description: r.backup ? t("原版 ROM 已备份到“存档备份”文件夹。", "The original ROM was backed up to the save backups folder.") : undefined,
+      action: { label: t("ROM 修改记录", "ROM edits"), onClick: () => useApp.setState({ romEditsOpen: true }) },
     });
   } catch (e) {
     fail(e);
@@ -290,10 +311,13 @@ export async function revertRomEdit(e: RomEdit): Promise<boolean> {
     const r = await rpc<{ fixedCount: number }>("revertRomEdit", { species: e.species, slot: e.slot });
     await refreshStorage();
     await refreshDetail();
-    toast.success(`${e.speciesName}的第 ${e.slot} 个特性改回了${e.fromName}`, {
+    toast.success(t(`${e.speciesName}的第 ${e.slot} 个特性改回了${e.fromName}`, `${e.speciesName}'s ability ${e.slot} is back to ${e.fromName}`), {
       description:
         r.fixedCount > 0
-          ? `存档里有 ${r.fixedCount} 只${e.speciesName}原来用的是第 2 个特性，已经改回第 1 个，记得保存存档。`
+          ? t(
+              `存档里有 ${r.fixedCount} 只${e.speciesName}原来用的是第 2 个特性，已经改回第 1 个，记得保存存档。`,
+              `${r.fixedCount} ${e.speciesName} in the save used ability 2 and now use ability 1. Remember to save.`,
+            )
           : undefined,
     });
     return true;
@@ -332,7 +356,7 @@ export async function createPokemon(species: number, level: number) {
   try {
     const d = await rpc<Detail>("create", { slot, species, level });
     await afterStructureChange(d.slot);
-    toast.success(`放进了一只 ${d.speciesName}`);
+    toast.success(t(`放进了一只 ${d.speciesName}`, `Added ${d.speciesName}`));
   } catch (e) {
     fail(e);
   }
@@ -364,7 +388,7 @@ export async function revertPokemon() {
   try {
     const d = await rpc<Detail | EmptyDetail>("revert", { slot });
     await afterStructureChange(d.slot);
-    toast("已恢复成存档里原来的样子");
+    toast(t("已恢复成存档里原来的样子", "Restored to how it is in the save file"));
   } catch (e) {
     fail(e);
   }
@@ -374,7 +398,7 @@ export async function copyPokemon(slot = get().selected) {
   if (!slot) return;
   try {
     const r = await rpc<{ name: string }>("copy", { slot });
-    toast(`已复制 ${r.name}`, { description: "选一个格子，点“粘贴”放进去。" });
+    toast(t(`已复制 ${r.name}`, `Copied ${r.name}`), { description: t("选一个格子，点“粘贴”放进去。", "Pick a slot and click Paste to put it there.") });
   } catch (e) {
     fail(e);
   }
@@ -395,7 +419,7 @@ export async function importPokemon(path: string, slot = get().selected) {
   try {
     const d = await rpc<Detail>("import", { slot, path });
     await afterStructureChange(d.slot);
-    toast.success(`导入了 ${d.speciesName}`);
+    toast.success(t(`导入了 ${d.speciesName}`, `Imported ${d.speciesName}`));
   } catch (e) {
     fail(e);
   }
@@ -405,7 +429,7 @@ export async function exportPokemon(path: string, slot = get().selected) {
   if (!slot) return;
   try {
     await rpc("export", { slot, path });
-    toast.success("已导出", { description: path.split("/").pop() });
+    toast.success(t("已导出", "Exported"), { description: path.split("/").pop() });
   } catch (e) {
     fail(e);
   }
@@ -433,14 +457,16 @@ export async function devUpdateBackend(): Promise<boolean> {
     if (!info) {
       // 首页：Rust 在收到 open 时换新版后台。路径是空的，新后台会报错，忽略就好
       await rpc("open", { path: "" }).catch(() => undefined);
+      await loadSettings();
       return true;
     }
     await openSave(info.path);
     if (!get().info) return true;
+    await loadSettings();
     set({ box });
     await refreshStorage();
     if (selected) await select(selected);
-    toast("后台已更新到新版");
+    toast(t("后台已更新到新版", "Backend updated to the new build"));
     return true;
   } finally {
     devUpdating = false;

@@ -54,18 +54,26 @@ import {
   useApp,
   type View,
 } from "@/lib/store";
+import { t, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const NAV: { id: View; label: string; icon: typeof BoxesIcon; hint: string }[] = [
-  { id: "pokemon", label: "宝可梦", icon: BoxesIcon, hint: "队伍和盒子" },
-  { id: "bag", label: "背包", icon: BackpackIcon, hint: "道具、树果、招式机" },
-  { id: "trainer", label: "训练家", icon: IdCardIcon, hint: "名字、金钱、游戏时间" },
+const NAV: { id: View; icon: typeof BoxesIcon }[] = [
+  { id: "pokemon", icon: BoxesIcon },
+  { id: "bag", icon: BackpackIcon },
+  { id: "trainer", icon: IdCardIcon },
 ];
+
+const navText = (id: View) =>
+  ({
+    pokemon: { label: t("宝可梦", "Pokémon"), hint: t("队伍和盒子", "Party and boxes") },
+    bag: { label: t("背包", "Bag"), hint: t("道具、树果、招式机", "Items, berries, TMs") },
+    trainer: { label: t("训练家", "Trainer"), hint: t("名字、金钱、游戏时间", "Name, money, play time") },
+  })[id];
 
 async function saveAs() {
   const info = useApp.getState().info;
   if (!info) return;
-  const path = await saveDialog({ defaultPath: info.fileName, title: "另存为" });
+  const path = await saveDialog({ defaultPath: info.fileName, title: t("另存为", "Save As") });
   if (path) await save({ path });
 }
 
@@ -74,6 +82,7 @@ function Sidebar() {
   const view = useApp((s) => s.view);
   const dirty = useApp((s) => s.dirty);
   const emulator = useApp((s) => s.emulator);
+  const t = useT();
 
   return (
     <aside className="relative flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/80 backdrop-blur-xl">
@@ -87,7 +96,7 @@ function Sidebar() {
             {info.game}
           </span>
           <span className="shrink-0 text-[11px] text-muted-foreground">
-            {info.rom ? `${info.baseGame}改版` : `第 ${info.generation} 世代`}
+            {info.rom ? t(`${info.baseGame}改版`, `${info.baseGame} hack`) : t(`第 ${info.generation} 世代`, `Gen ${info.generation}`)}
           </span>
         </div>
         <div className="flex flex-col gap-0.5">
@@ -96,7 +105,7 @@ function Sidebar() {
         </div>
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground" title={info.path}>
           <span className={cn("size-1.5 shrink-0 rounded-full", dirty ? "bg-warning shadow-[0_0_8px_var(--warning)]" : "bg-success/80")} />
-          <span className="truncate">{dirty ? "有修改未保存" : info.fileName}</span>
+          <span className="truncate">{dirty ? t("有修改未保存", "Unsaved changes") : info.fileName}</span>
         </div>
         {info.rom && (
           <button
@@ -104,7 +113,7 @@ function Sidebar() {
             onClick={() => useApp.setState({ romEditsOpen: true })}
             className="-mt-1 self-start text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
-            ROM 修改记录
+            {t("ROM 修改记录", "ROM edits")}
           </button>
         )}
       </div>
@@ -122,8 +131,8 @@ function Sidebar() {
           >
             <n.icon className={cn("size-[18px]", view === n.id && "text-primary")} />
             <span className="flex flex-col">
-              <span className="text-sm font-medium">{n.label}</span>
-              <span className="text-[11px] text-muted-foreground">{n.hint}</span>
+              <span className="text-sm font-medium">{navText(n.id).label}</span>
+              <span className="text-[11px] text-muted-foreground">{navText(n.id).hint}</span>
             </span>
           </button>
         ))}
@@ -133,20 +142,22 @@ function Sidebar() {
         <div className="mb-1 flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] text-muted-foreground">
           <MonitorPlayIcon className="size-3.5" />
           {emulator?.playingThisSave ? (
-            <span className="text-warning">{emulator.name ?? "模拟器"} 正在玩这个存档</span>
+            <span className="text-warning">
+              {t(`${emulator.name ?? "模拟器"} 正在玩这个存档`, `${emulator.name ?? "An emulator"} is playing this save`)}
+            </span>
           ) : emulator?.running ? (
-            <span>{emulator.name ?? "模拟器"} 开着，没在玩这个存档</span>
+            <span>{t(`${emulator.name ?? "模拟器"} 开着，没在玩这个存档`, `${emulator.name ?? "An emulator"} is open, not playing this save`)}</span>
           ) : (
-            <span>模拟器没在运行</span>
+            <span>{t("模拟器没在运行", "No emulator running")}</span>
           )}
         </div>
         <Button variant="ghost" size="sm" className="justify-start" onClick={() => useApp.setState({ settingsOpen: true })}>
           <SettingsIcon data-icon="inline-start" />
-          设置
+          {t("设置", "Settings")}
         </Button>
         <Button variant="ghost" size="sm" className="justify-start" onClick={() => void guardDirty(closeSave)}>
           <XIcon data-icon="inline-start" />
-          关闭存档
+          {t("关闭存档", "Close Save")}
         </Button>
       </div>
     </aside>
@@ -158,7 +169,8 @@ function Header() {
   const dirty = useApp((s) => s.dirty);
   const info = useApp((s) => s.info)!;
   const [saving, setSaving] = useState(false);
-  const nav = NAV.find((n) => n.id === view)!;
+  const t = useT();
+  const nav = navText(view);
 
   return (
     <header data-tauri-drag-region className="flex h-[68px] shrink-0 items-center gap-4 px-6">
@@ -177,12 +189,12 @@ function Header() {
           }}
         >
           <SaveIcon data-icon="inline-start" />
-          保存
+          {t("保存", "Save")}
           <Kbd className="ml-1 bg-black/15 text-primary-foreground/80">⌘S</Kbd>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className="rounded-l-none border-l border-black/15 px-2" aria-label="更多保存选项">
+            <Button className="rounded-l-none border-l border-black/15 px-2" aria-label={t("更多保存选项", "More save options")}>
               <ChevronDownIcon />
             </Button>
           </DropdownMenuTrigger>
@@ -190,24 +202,24 @@ function Header() {
             <DropdownMenuGroup>
               <DropdownMenuItem onSelect={() => void saveAs()}>
                 <FileDownIcon />
-                另存为…
+                {t("另存为…", "Save As…")}
                 <DropdownMenuShortcut>⇧⌘S</DropdownMenuShortcut>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void guardDirty(reloadSave)}>
                 <RefreshCwIcon />
-                {dirty ? "放弃修改，重新读取" : "重新读取文件"}
+                {dirty ? t("放弃修改，重新读取", "Discard Changes and Reload") : t("重新读取文件", "Reload File")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem onSelect={() => void guardDirty(pickAndOpen)}>
                 <FolderOpenIcon />
-                打开其他存档…
+                {t("打开其他存档…", "Open Another Save…")}
                 <DropdownMenuShortcut>⌘O</DropdownMenuShortcut>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void revealItemInDir(info.path)}>
                 <FolderSearchIcon />
-                在访达中显示存档
+                {t("在访达中显示存档", "Show Save in Finder")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -219,17 +231,24 @@ function Header() {
 
 function EmulatorBanner() {
   const emulator = useApp((s) => s.emulator);
+  const t = useT();
   if (!emulator?.playingThisSave) return null;
   const mgba = emulator.name === "mGBA";
   return (
     <div className="px-6 pb-3">
       <Alert className="border-warning/30 bg-warning/8">
         <TriangleAlertIcon className="text-warning" />
-        <AlertTitle>{emulator.name ?? "模拟器"} 正在运行这个存档</AlertTitle>
+        <AlertTitle>{t(`${emulator.name ?? "模拟器"} 正在运行这个存档`, `${emulator.name ?? "An emulator"} is running this save`)}</AlertTitle>
         <AlertDescription>
           {mgba
-            ? "可以先改，但保存前请在 mGBA 里关闭游戏（或退出 mGBA），不然游戏下次存档会把修改覆盖掉。改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。"
-            : "可以先改，但保存前请在模拟器里 “文件 → 关闭 ROM”（或退出模拟器），不然游戏下次存档会把修改覆盖掉。"}
+            ? t(
+                "可以先改，但保存前请在 mGBA 里关闭游戏（或退出 mGBA），不然游戏下次存档会把修改覆盖掉。改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。",
+                "You can edit now, but close the game in mGBA (or quit mGBA) before saving, or the game's next save will overwrite your changes. When you reopen the game, continue from the in-game save, not a save state.",
+              )
+            : t(
+                "可以先改，但保存前请在模拟器里 “文件 → 关闭 ROM”（或退出模拟器），不然游戏下次存档会把修改覆盖掉。",
+                "You can edit now, but choose File → Close ROM in the emulator (or quit it) before saving, or the game's next save will overwrite your changes.",
+              )}
         </AlertDescription>
       </Alert>
     </div>
@@ -239,16 +258,22 @@ function EmulatorBanner() {
 /** 三代改版但没找到 ROM：提示去选。 */
 function RomBanner() {
   const needsRom = useApp((s) => s.info?.needsRom);
+  const t = useT();
   if (!needsRom) return null;
   return (
     <div className="px-6 pb-3">
       <Alert className="border-primary/30 bg-primary/8">
         <TriangleAlertIcon className="text-primary" />
-        <AlertTitle>这个存档是改版游戏，需要对应的 ROM</AlertTitle>
+        <AlertTitle>{t("这个存档是改版游戏，需要对应的 ROM", "This save is from a ROM hack and needs its ROM")}</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span>改版加了原版没有的宝可梦和招式，要读 ROM 里的数据才能正确显示和修改。也可以把 .gba 文件拖进窗口。</span>
+          <span>
+            {t(
+              "改版加了原版没有的宝可梦和招式，要读 ROM 里的数据才能正确显示和修改。也可以把 .gba 文件拖进窗口。",
+              "The hack adds Pokémon and moves the original game doesn't have, so the ROM's data is needed to show and edit them. You can also drop the .gba file onto the window.",
+            )}
+          </span>
           <Button size="sm" onClick={() => void setRom()}>
-            选择 ROM 文件…
+            {t("选择 ROM 文件…", "Choose ROM File…")}
           </Button>
         </AlertDescription>
       </Alert>
@@ -319,8 +344,8 @@ function useGlobalEffects() {
       void devUpdateBackend();
     };
     tick();
-    const t = window.setInterval(tick, 4000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(tick, 4000);
+    return () => window.clearInterval(timer);
   }, [hasSave]);
 
   // 快捷键
@@ -354,13 +379,14 @@ function useGlobalEffects() {
 export default function App() {
   const hasSave = useApp((s) => !!s.info);
   const dropping = useGlobalEffects();
+  const t = useT();
 
   return (
     <TooltipProvider delayDuration={400}>
       {hasSave ? <Workspace /> : <WelcomeView />}
       {dropping && (
         <div className="pointer-events-none fixed inset-3 z-40 flex items-center justify-center rounded-3xl border-2 border-dashed border-primary/60 bg-background/70 backdrop-blur-sm">
-          <span className="text-lg font-medium">松开就打开这个文件</span>
+          <span className="text-lg font-medium">{t("松开就打开这个文件", "Drop to open this file")}</span>
         </div>
       )}
       <SaveConfirmDialog />

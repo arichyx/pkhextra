@@ -31,6 +31,8 @@ public sealed class Api
 
     public Api()
     {
+        // 用户没选过语言就跟系统走（不记进设置，系统语言改了也跟着变）
+        Names.SetLanguage(_settings.Language ?? L.SystemLanguage());
         _sprites = new SpriteLocator(SpriteLocator.Resolve(_settings.SpriteRoot));
         Session.KeepBackups = _settings.KeepBackups;
         try { Session.PruneBackups(); }
@@ -54,6 +56,7 @@ public sealed class Api
         "romEdits" => RomEdits(),
         "revertRomEdit" => RevertRomEdit(Int(p, "species"), Int(p, "slot")),
         "setKeepBackups" => SetKeepBackups(Int(p, "count")),
+        "setLanguage" => SetLanguage(Str(p, "language")),
         "open" => Open(Str(p, "path")),
         "reload" => Open(Need().FilePath),
         "info" => Info(),
@@ -77,21 +80,21 @@ public sealed class Api
         "setTrainer" => SetTrainer(Str(p, "field"), p["value"]),
         "save" => Save(StrOrNull(p, "path"), Bool(p, "force")),
         "emulatorStatus" => EmulatorStatusDto(),
-        _ => throw new ApiError($"未知的请求：{method}"),
+        _ => throw new ApiError(L.T($"未知的请求：{method}", $"Unknown request: {method}")),
     };
 
     // ───────────── 参数解析 ─────────────
 
-    private Session Need() => _s ?? throw new ApiError("还没有打开存档");
+    private Session Need() => _s ?? throw new ApiError(L.T("还没有打开存档", "No save file is open"));
 
     private static string Str(JsonObject p, string key) =>
-        StrOrNull(p, key) ?? throw new ApiError($"缺少参数 {key}");
+        StrOrNull(p, key) ?? throw new ApiError(L.T($"缺少参数 {key}", $"Missing parameter {key}"));
 
     private static string? StrOrNull(JsonObject p, string key) =>
         p[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private static int Int(JsonObject p, string key) =>
-        ToInt(p[key]) ?? throw new ApiError($"缺少参数 {key}");
+        ToInt(p[key]) ?? throw new ApiError(L.T($"缺少参数 {key}", $"Missing parameter {key}"));
 
     private static int IntOr(JsonObject p, string key, int fallback) => ToInt(p[key]) ?? fallback;
 
@@ -119,8 +122,8 @@ public sealed class Api
     private static SlotRef Slot(JsonNode? n)
     {
         if (n is not JsonObject o)
-            throw new ApiError("缺少位置参数");
-        var index = ToInt(o["index"]) ?? throw new ApiError("缺少位置参数 index");
+            throw new ApiError(L.T("缺少位置参数", "Missing slot parameter"));
+        var index = ToInt(o["index"]) ?? throw new ApiError(L.T("缺少位置参数 index", "Missing slot parameter index"));
         return ToBool(o["party"]) ? SlotRef.Party(index) : SlotRef.InBox(ToInt(o["box"]) ?? 0, index);
     }
 
@@ -181,7 +184,18 @@ public sealed class Api
         spriteDir = _sprites.Root,
         backupFolder = Session.BackupFolder,
         keepBackups = _settings.KeepBackups,
+        language = L.Code, // 实际在用的语言，界面以它为准
     };
+
+    /// <summary>切换界面语言（"zh" 或 "en"）。界面随后会重新拉所有数据。</summary>
+    private object SetLanguage(string language)
+    {
+        _settings.Language = language == "en" ? "en" : "zh";
+        _settings.Save();
+        Names.SetLanguage(_settings.Language);
+        _s?.RefreshSources();
+        return SettingsDto();
+    }
 
     private object SetKeepBackups(int count)
     {
@@ -195,7 +209,8 @@ public sealed class Api
     private object SetSpriteRoot(string? path)
     {
         if (path is not null && SpriteLocator.Resolve(path) is null)
-            throw new ApiError("这个文件夹里没找到精灵图。请选择 PKHeX 仓库的根目录（里面有 PKHeX.Drawing.PokeSprite 文件夹）。");
+            throw new ApiError(L.T("这个文件夹里没找到精灵图。请选择 PKHeX 仓库的根目录（里面有 PKHeX.Drawing.PokeSprite 文件夹）。",
+                "No sprites found in this folder. Choose the root of the PKHeX repository (the one containing the PKHeX.Drawing.PokeSprite folder)."));
         _settings.SpriteRoot = path;
         _settings.Save();
         _sprites = new SpriteLocator(SpriteLocator.Resolve(path));
@@ -234,14 +249,15 @@ public sealed class Api
     {
         var s = Need();
         if (s.Sav is not SAV3)
-            throw new ApiError("只有 GBA（三代）的存档需要 ROM");
+            throw new ApiError(L.T("只有 GBA（三代）的存档需要 ROM", "Only GBA (Gen 3) saves need a ROM"));
         AttachRom(s, path);
         _settings.Roms[s.FilePath] = path;
         _settings.Save();
         return Info();
     }
 
-    private const string NeedRomMessage = "这个存档是改版游戏，要先选择对应的 ROM 文件（.gba）才能修改宝可梦";
+    private static string NeedRomMessage => L.T("这个存档是改版游戏，要先选择对应的 ROM 文件（.gba）才能修改宝可梦",
+        "This save is from a ROM hack. Choose its ROM file (.gba) before editing Pokémon.");
 
     private Session NeedEditable()
     {
@@ -296,45 +312,19 @@ public sealed class Api
         if (_s.Hack is { } h)
         {
             var rom = h.Rom;
-            // 改版用的是老的民间译名，a 是官方译名，搜索时两个都能搜到
-            // 先查这个改版的对照表（src/Resources/hacks，按编号写死、用数据核对过）；表里没有或名字对不上的才按下面的规则猜。
-            var map = HackMap.For(rom);
-            // 改版的招式：
-            // 1. 民间译名对照表优先（属性要对得上）。有的民间译名正好是另一个招式的官方译名，比如改版的“报复”是以牙还牙
-            // 2. 名字本来就是官方译名的不要别名
-            // 3. 原版编号只有效果和属性都还是原版的时候才借原版的名字（改版把有些编号换成了别的招式）
-            string? MoveAlias(int id, string name, int type) =>
-                map?.Move(id, name) is { } official ? Alias(official, name)
-                : FanNames.Move(name) is var m and > 0 && MoveInfo.GetType((ushort)m, EntityContext.Gen5) == type ? Alias(Names.Move(m), name)
-                : Names.MoveId(name) > 0 ? null
-                : rom.IsVanillaMove(id) ? Alias(Names.Move(id), name)
-                : null;
-            static string? Alias(string official, string name) =>
-                string.IsNullOrWhiteSpace(official) || official == name || official.Contains('#') || official.Trim().All(c => c is '?' or '？' or '-') ? null : official;
+            var names = h.Labels;
+            // t 是显示的名字，a 是另一个名字（中文界面：官方译名；英文界面：ROM 里的中文名），搜索时两个都能搜到
             return new
             {
-                species = rom.AllSpecies().Select(x => new
-                {
-                    v = x.Id,
-                    t = x.Name,
-                    a = rom.National(x.Id).Species is var n and > 0 ? Alias(Names.Species(n), x.Name) : null,
-                }),
-                moves = new[] { new { v = 0, t = "(无)", type = -1, a = (string?)null } }
-                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = x.Name, type = x.Type, a = MoveAlias(x.Id, x.Name, x.Type) })),
-                items = new[] { new { v = 0, t = "(无)", a = (string?)null } }
-                    .Concat(rom.AllItems().Select(x => new { v = x.Id, t = x.Name, a = Alias(map?.Item(x.Id, x.Name) ?? Names.Item3(x.Id), x.Name) })),
-                balls = src.Balls.Where(x => x.Value > 0).Select(x => new { v = x.Value, t = rom.ItemName(x.Value), sprite = _sprites.Ball(x.Value) }),
+                species = rom.AllSpecies().Select(x => new { v = x.Id, t = names.Species(x.Id), a = names.SpeciesAlias(x.Id) }),
+                moves = new[] { new { v = 0, t = None, type = -1, a = (string?)null } }
+                    .Concat(rom.AllMoves().Select(x => new { v = x.Id, t = names.Move(x.Id), type = x.Type, a = names.MoveAlias(x.Id) })),
+                items = new[] { new { v = 0, t = None, a = (string?)null } }
+                    .Concat(rom.AllItems().Select(x => new { v = x.Id, t = names.Item(x.Id), a = names.ItemAlias(x.Id) })),
+                balls = src.Balls.Where(x => x.Value > 0).Select(x => new { v = x.Value, t = names.Item(x.Value), sprite = _sprites.Ball(x.Value) }),
                 natures,
                 types = Names.S.Types,
-                abilities = rom.AllAbilities().Select(x => new
-                {
-                    v = x.Id,
-                    t = x.Name,
-                    a = map?.Ability(x.Id, x.Name) is { } official ? Alias(official, x.Name)
-                        : Names.AbilityId(x.Name) > 0 ? null
-                        : FanNames.Ability(x.Name) is var n and > 0 ? Alias(Names.Ability(n), x.Name)
-                        : x.Id <= 75 ? Alias(Names.Ability(x.Id), x.Name) : null,
-                }),
+                abilities = rom.AllAbilities().Select(x => new { v = x.Id, t = names.Ability(x.Id), a = names.AbilityAlias(x.Id) }),
             };
         }
         var sav = _s.Sav;
@@ -351,6 +341,13 @@ public sealed class Api
             types = Names.S.Types,
         };
     }
+
+    private static string None => L.T("(无)", "(none)");
+
+    /// <summary>格子的位置说明，例如“队伍 1”“盒子 3 · 第 5 格”。</summary>
+    private static string LocationText(Session s, SlotRef slot) => slot.IsParty
+        ? L.T($"队伍 {slot.Index + 1}", $"Party {slot.Index + 1}")
+        : L.T($"{s.BoxName(slot.Box)} · 第 {slot.Index + 1} 格", $"{s.BoxName(slot.Box)} · Slot {slot.Index + 1}");
 
     // ───────────── 队伍 / 盒子 ─────────────
 
@@ -393,8 +390,8 @@ public sealed class Api
                 empty = false,
                 species = 0,
                 form = 0,
-                name = "未知",
-                nickname = "未知",
+                name = L.T("未知", "Unknown"),
+                nickname = L.T("未知", "Unknown"),
                 nicknamed = false,
                 level = (int)pk.Stat_Level,
                 shiny = false,
@@ -410,7 +407,7 @@ public sealed class Api
             empty = false,
             species = pk.Species,
             form = pk.Form,
-            name = pk.IsEgg ? "蛋" : Names.Species(pk.Species),
+            name = pk.IsEgg ? Names.Egg : Names.Species(pk.Species),
             nickname = _s!.GetNickname(pk),
             nicknamed = pk.IsNicknamed,
             level = pk.CurrentLevel,
@@ -446,7 +443,7 @@ public sealed class Api
         var forms = FormConverter.GetFormList(pk.Species, Names.S.Types, Names.S.forms, GameInfo.GenderSymbolUnicode, pk.Context);
         int formCount = Math.Max(forms.Length, pi.FormCount);
         var formNames = Enumerable.Range(0, formCount)
-            .Select(i => i < forms.Length && !string.IsNullOrWhiteSpace(forms[i]) ? forms[i] : $"形态 {i}")
+            .Select(i => i < forms.Length && !string.IsNullOrWhiteSpace(forms[i]) ? forms[i] : L.T($"形态 {i}", $"Form {i}"))
             .ToList();
 
         var abilities = new List<object>();
@@ -477,25 +474,28 @@ public sealed class Api
 
         string met;
         try { met = pk.GetLocationString(false); }
-        catch { met = $"地点 #{pk.MetLocation}"; }
+        catch { met = L.T($"地点 #{pk.MetLocation}", $"Location #{pk.MetLocation}"); }
 
         var notes = new List<string>();
         if (s.UseChineseTable && pk is PK4)
-            notes.Add("名字按《白金 简体中文版》汉化码表读写");
+            notes.Add(L.T("名字按《白金 简体中文版》汉化码表读写", "Names are read and written with the Chinese Platinum fan-translation character table"));
         if (s.HasUnknownHackEncoding)
-            notes.Add("这个汉化版的中文编码不认识，中文昵称会显示成乱码；不改昵称就不会动它");
+            notes.Add(L.T("这个汉化版的中文编码不认识，中文昵称会显示成乱码；不改昵称就不会动它",
+                "This fan translation uses an unknown Chinese encoding, so Chinese nicknames show as garbled text. They are left untouched unless you change them."));
         if (pk.Format is 3 or 4)
-            notes.Add("三、四代的性格、性别、特性、闪光都由 PID 决定，改其中一项会重算 PID，其余几项保持不变");
+            notes.Add(L.T("三、四代的性格、性别、特性、闪光都由 PID 决定，改其中一项会重算 PID，其余几项保持不变",
+                "In Gens 3–4, nature, gender, ability and shininess all come from the PID. Changing one recalculates the PID and keeps the others."));
         bool customAbility = PkmEdit.CanSetAnyAbility(pk) && !PkmEdit.IsSpeciesAbility(pk, pk.Ability);
         if (customAbility)
-            notes.Add("特性改成了这个种类本来没有的，合法性检查不会通过；进化后游戏会按种类重新分配特性");
+            notes.Add(L.T("特性改成了这个种类本来没有的，合法性检查不会通过；进化后游戏会按种类重新分配特性",
+                "The ability is not one this species can have, so the legality check will fail. Evolving makes the game reassign the ability by species."));
 
         return new
         {
             slot = SlotDto(slot),
             empty = false,
             summary = Summary(slot, pk),
-            location = slot.IsParty ? $"队伍 {slot.Index + 1}" : $"{s.BoxName(slot.Box)} · 第 {slot.Index + 1} 格",
+            location = LocationText(s, slot),
             format = pk.Format,
             species = pk.Species,
             speciesName = Names.Species(pk.Species),
@@ -571,7 +571,7 @@ public sealed class Api
             gender = (int)gender,
             egg = pk.IsEgg,
             heldItem = pk.HeldItem,
-            heldItemName = pk.HeldItem == 0 ? null : h.Rom.ItemName(pk.HeldItem),
+            heldItemName = pk.HeldItem == 0 ? null : h.Labels.Item(pk.HeldItem),
             types = h.Rom.Types(sp),
             sprite = _sprites.For(nat, form, gender == 1, pk.IsShiny, pk.IsEgg),
         };
@@ -587,9 +587,10 @@ public sealed class Api
         var (nat, form) = rom.National(sp);
         var gender = h.Gender(pk);
 
-        var abilities = new List<object> { new { index = 0, name = rom.AbilityName(rom.Ability(sp, false)), hidden = false } };
+        var names = h.Labels;
+        var abilities = new List<object> { new { index = 0, name = names.Ability(rom.Ability(sp, false)), hidden = false } };
         if (rom.HasSecondAbility(sp))
-            abilities.Add(new { index = 1, name = rom.AbilityName(rom.Ability(sp, true)), hidden = false });
+            abilities.Add(new { index = 1, name = names.Ability(rom.Ability(sp, true)), hidden = false });
 
         var moves = Enumerable.Range(0, 4).Select(i =>
         {
@@ -597,7 +598,7 @@ public sealed class Api
             return new
             {
                 id = (int)m,
-                name = m == 0 ? null : rom.MoveName(m),
+                name = m == 0 ? null : names.Move(m),
                 type = m == 0 ? -1 : rom.MoveType(m),
                 ppUps = PkmEdit.GetPPUps(pk, i),
                 pp = PkmEdit.GetPP(pk, i),
@@ -607,13 +608,16 @@ public sealed class Api
 
         string met;
         try { met = pk.GetLocationString(false); }
-        catch { met = $"地点 #{pk.MetLocation}"; }
+        catch { met = L.T($"地点 #{pk.MetLocation}", $"Location #{pk.MetLocation}"); }
 
         var notes = new List<string>
         {
-            $"种类、招式、特性、道具都按 ROM「{rom.Title}」里的数据显示，不做合法性检查",
-            "三代的性格、性别、闪光由 PID 决定，改其中一项会重算 PID，其余几项保持不变",
-            "三代的存档只记录“第几个特性”，所以只能在这个种类自己的特性里选",
+            L.T($"种类、招式、特性、道具都按 ROM「{rom.Title}」里的数据显示，不做合法性检查",
+                $"Species, moves, abilities and items follow the data in the ROM “{rom.Title}”. No legality check."),
+            L.T("三代的性格、性别、闪光由 PID 决定，改其中一项会重算 PID，其余几项保持不变",
+                "In Gen 3, nature, gender and shininess come from the PID. Changing one recalculates the PID and keeps the others."),
+            L.T("三代的存档只记录“第几个特性”，所以只能在这个种类自己的特性里选",
+                "Gen 3 saves only store which of the species' abilities is used, so you can only pick from this species' own abilities."),
         };
 
         return new
@@ -621,10 +625,10 @@ public sealed class Api
             slot = SlotDto(slot),
             empty = false,
             summary = HackSummary(slot, pk, h),
-            location = slot.IsParty ? $"队伍 {slot.Index + 1}" : $"{s.BoxName(slot.Box)} · 第 {slot.Index + 1} 格",
+            location = LocationText(s, slot),
             format = 3,
             species = (int)sp,
-            speciesName = rom.SpeciesName(sp),
+            speciesName = names.Species(sp),
             form = 0,
             forms = new[] { "—" },
             nickname = h.Nickname(pk),
@@ -637,13 +641,13 @@ public sealed class Api
             nature = (int)pk.Nature,
             abilityIndex = h.AbilityIndex(pk),
             abilities,
-            abilityName = rom.AbilityName(h.AbilityId(pk)),
+            abilityName = names.Ability(h.AbilityId(pk)),
             abilityId = h.AbilityId(pk),
             abilityFree = true,
             abilityRom = true, // 换成本种类没有的特性要改 ROM
             abilityCustom = false,
             heldItem = pk.HeldItem,
-            heldItemName = pk.HeldItem == 0 ? null : rom.ItemName(pk.HeldItem),
+            heldItemName = pk.HeldItem == 0 ? null : names.Item(pk.HeldItem),
             heldItemSprite = ItemSprite(pk.HeldItem),
             gender = (int)gender,
             dualGender = h.IsDualGender(pk),
@@ -679,12 +683,12 @@ public sealed class Api
 
     private static void HackEdit(Gen3Hack h, Session s, PKM pk, string field, JsonNode? value, int index)
     {
-        int V() => ToInt(value) ?? throw new ApiError("缺少数值");
+        int V() => ToInt(value) ?? throw new ApiError(L.T("缺少数值", "Missing value"));
         string T() => value is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         void NeedIndex(int max)
         {
             if (index < 0 || index >= max)
-                throw new ApiError("index 超出范围");
+                throw new ApiError(L.T("index 超出范围", "index is out of range"));
         }
         try
         {
@@ -697,7 +701,7 @@ public sealed class Api
                     break;
                 case "nickname":
                     if (!h.TrySetNickname(pk, T(), out var nickError))
-                        throw new ApiError("昵称没改成：" + nickError);
+                        throw new ApiError(L.T("昵称没改成：", "Could not set the nickname: ") + nickError);
                     break;
                 case "resetNickname":
                     h.ResetNickname(pk);
@@ -722,7 +726,7 @@ public sealed class Api
                     else if (h.Rom.HasSecondAbility(sp) && id == h.Rom.Ability(sp, true))
                         h.SetAbilityIndex(pk, 1);
                     else
-                        throw new ApiError("这个特性不是这个种类的，要先改 ROM 里的种类数据");
+                        throw new ApiError(L.T("这个特性不是这个种类的，要先改 ROM 里的种类数据", "This species does not have that ability. Change the species data in the ROM first."));
                     break;
                 }
                 case "heldItem":
@@ -759,7 +763,7 @@ public sealed class Api
                     break;
                 case "ot":
                     if (!h.TrySetOT(pk, T(), out var otError))
-                        throw new ApiError("训练家名字没改成：" + otError);
+                        throw new ApiError(L.T("训练家名字没改成：", "Could not set the trainer name: ") + otError);
                     break;
                 case "otGender":
                     pk.OriginalTrainerGender = (byte)Math.Clamp(V(), 0, 1);
@@ -784,7 +788,7 @@ public sealed class Api
                     break;
                 case "suggestMoves":
                     if (!h.SetLevelUpMoves(pk))
-                        throw new ApiError("这个 ROM 里没找到升级招式表");
+                        throw new ApiError(L.T("这个 ROM 里没找到升级招式表", "No level-up move table was found in this ROM"));
                     break;
                 case "maxPPUps":
                     h.SetMaxPPUps(pk);
@@ -800,7 +804,7 @@ public sealed class Api
                         pk.CurrentFriendship = 255;
                     break;
                 default:
-                    throw new ApiError($"不支持修改 {field}");
+                    throw new ApiError(L.T($"不支持修改 {field}", $"Cannot edit {field}"));
             }
         }
         catch (InvalidOperationException ex)
@@ -829,7 +833,10 @@ public sealed class Api
         // mGBA 关掉游戏（Shutdown）后会放开存档，但 ROM 还映射在内存里（lsof 里是 txt），
         // 这时 CPU 接近 0。所以光“拿着 ROM”不算，要拿着 ROM 并且在跑才算
         if (sav.IsPlayingThisSave || rom.Running && rom.HoldsThisSave && rom.Busy)
-            throw new ApiError($"{(sav.IsPlayingThisSave ? sav.Name : rom.Name)} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。");
+        {
+            var emu = sav.IsPlayingThisSave ? sav.Name : rom.Name;
+            throw new ApiError(L.T($"{emu} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。", $"{emu} is running this game. Close the game in the emulator before changing the ROM."));
+        }
     }
 
     /// <summary>三代改版：ROM 里改过的特性（和原版备份比）。</summary>
@@ -848,10 +855,10 @@ public sealed class Api
             edits = rom.AbilityEdits(Session.BackupFolder).Select(e => new
             {
                 species = e.Species,
-                speciesName = rom.SpeciesName(e.Species),
+                speciesName = h.Labels.Species(e.Species),
                 slot = e.Slot,
-                fromName = e.From == 0 ? "（没有）" : rom.AbilityName(e.From),
-                toName = e.To == 0 ? "（没有）" : rom.AbilityName(e.To),
+                fromName = e.From == 0 ? L.T("（没有）", "(none)") : h.Labels.Ability(e.From),
+                toName = e.To == 0 ? L.T("（没有）", "(none)") : h.Labels.Ability(e.To),
                 // 存档里正在用这个特性的
                 inUse = mons.Count(pk => Gen3Hack.SpeciesOf(pk) == e.Species && h.AbilityIndex(pk) == e.Slot - 1),
             }),
@@ -865,11 +872,11 @@ public sealed class Api
     private object RevertRomEdit(int species, int slot)
     {
         var s = NeedEditable();
-        var h = s.Hack ?? throw new ApiError("只有三代改版游戏才会改 ROM");
+        var h = s.Hack ?? throw new ApiError(L.T("只有三代改版游戏才会改 ROM", "Only Gen 3 ROM hacks have ROM edits"));
         NeedRomClosed(s, h);
         try { h.Rom.RevertAbility(species, slot, Session.BackupFolder); }
         catch (InvalidOperationException ex) { throw new ApiError(ex.Message); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError("改 ROM 失败：" + ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError(L.T("改 ROM 失败：", "Could not change the ROM: ") + ex.Message); }
         int fixedCount = 0;
         if (slot == 2 && !h.Rom.HasSecondAbility(species))
         {
@@ -890,9 +897,9 @@ public sealed class Api
     private object PatchRomAbility(SlotRef slot, int ability)
     {
         var s = NeedEditable();
-        var h = s.Hack ?? throw new ApiError("只有三代改版游戏才需要改 ROM");
+        var h = s.Hack ?? throw new ApiError(L.T("只有三代改版游戏才需要改 ROM", "Only Gen 3 ROM hacks need ROM edits"));
         if (s.IsEmpty(slot))
-            throw new ApiError("这个位置是空的");
+            throw new ApiError(L.T("这个位置是空的", "This slot is empty"));
         NeedRomClosed(s, h);
         var pk = s.Get(slot);
         var sp = Gen3Hack.SpeciesOf(pk);
@@ -907,7 +914,7 @@ public sealed class Api
             {
                 try { backup = h.Rom.PatchSecondAbility(sp, ability, Session.BackupFolder); }
                 catch (InvalidOperationException ex) { throw new ApiError(ex.Message); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError("改 ROM 失败：" + ex.Message); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError(L.T("改 ROM 失败：", "Could not change the ROM: ") + ex.Message); }
             }
             h.SetAbilityIndex(pk, 1);
         }
@@ -922,7 +929,7 @@ public sealed class Api
     {
         var s = NeedEditable();
         if (s.IsEmpty(slot))
-            throw new ApiError("这个位置是空的");
+            throw new ApiError(L.T("这个位置是空的", "This slot is empty"));
         var pk = s.Get(slot);
         if (s.Hack is { } hack)
         {
@@ -931,12 +938,12 @@ public sealed class Api
             slot = s.Set(slot, pk);
             return DetailOf(slot, pk);
         }
-        int V() => ToInt(value) ?? throw new ApiError("缺少数值");
+        int V() => ToInt(value) ?? throw new ApiError(L.T("缺少数值", "Missing value"));
         string T() => value is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         void NeedIndex(int max)
         {
             if (index < 0 || index >= max)
-                throw new ApiError("index 超出范围");
+                throw new ApiError(L.T("index 超出范围", "index is out of range"));
         }
 
         switch (field)
@@ -949,7 +956,7 @@ public sealed class Api
                 break;
             case "nickname":
                 if (!s.TrySetNickname(pk, T(), out var nickError))
-                    throw new ApiError("昵称没改成：" + nickError);
+                    throw new ApiError(L.T("昵称没改成：", "Could not set the nickname: ") + nickError);
                 break;
             case "resetNickname":
                 s.ResetNickname(pk);
@@ -970,7 +977,7 @@ public sealed class Api
             {
                 var id = V();
                 if (id < 1 || id > s.Sav.MaxAbilityID)
-                    throw new ApiError("没有这个特性");
+                    throw new ApiError(L.T("没有这个特性", "No such ability"));
                 try { PkmEdit.SetAbilityId(pk, id); }
                 catch (InvalidOperationException ex) { throw new ApiError(ex.Message); }
                 break;
@@ -1009,7 +1016,7 @@ public sealed class Api
                 break;
             case "ot":
                 if (!s.TrySetOT(pk, T(), out var otError))
-                    throw new ApiError("训练家名字没改成：" + otError);
+                    throw new ApiError(L.T("训练家名字没改成：", "Could not set the trainer name: ") + otError);
                 break;
             case "otGender":
                 pk.OriginalTrainerGender = (byte)Math.Clamp(V(), 0, 1);
@@ -1050,7 +1057,7 @@ public sealed class Api
                     pk.CurrentFriendship = 255;
                 break;
             default:
-                throw new ApiError($"不支持修改 {field}");
+                throw new ApiError(L.T($"不支持修改 {field}", $"Cannot edit {field}"));
         }
 
         pk.RefreshChecksum();
@@ -1062,9 +1069,9 @@ public sealed class Api
     {
         var s = Need();
         if (s.IsEmpty(slot))
-            throw new ApiError("这个位置是空的");
+            throw new ApiError(L.T("这个位置是空的", "This slot is empty"));
         if (s.Hack is not null || s.NeedsRom)
-            return new { legal = (bool?)null, report = "改版游戏的种类、招式和原版不一样，不做合法性检查。" };
+            return new { legal = (bool?)null, report = L.T("改版游戏的种类、招式和原版不一样，不做合法性检查。", "ROM hacks change species and moves, so there is no legality check.") };
         var pk = s.Get(slot);
         return new { legal = PkmEdit.IsLegal(pk), report = PkmEdit.LegalityReport(pk, verbose) };
     }
@@ -1073,9 +1080,9 @@ public sealed class Api
     {
         var s = NeedEditable();
         if (species <= 0)
-            throw new ApiError("先选一个种类");
+            throw new ApiError(L.T("先选一个种类", "Choose a species first"));
         if (!s.IsEmpty(slot))
-            throw new ApiError("这个位置已经有宝可梦了");
+            throw new ApiError(L.T("这个位置已经有宝可梦了", "This slot already has a Pokémon"));
         var pk = s.CreatePokemon((ushort)species, (byte)Math.Clamp(level, 1, 100));
         slot = s.Set(slot, pk);
         return DetailOf(slot, pk);
@@ -1085,9 +1092,9 @@ public sealed class Api
     {
         var s = NeedEditable();
         if (s.IsEmpty(slot))
-            throw new ApiError("这个位置已经是空的");
+            throw new ApiError(L.T("这个位置已经是空的", "This slot is already empty"));
         if (!s.CanDelete(slot))
-            throw new ApiError("队伍里至少要留一只宝可梦");
+            throw new ApiError(L.T("队伍里至少要留一只宝可梦", "The party must keep at least one Pokémon"));
         s.Delete(slot);
         var next = slot.IsParty ? SlotRef.Party(Math.Min(slot.Index, s.Sav.PartyCount - 1)) : slot;
         return new { select = SlotDto(next) };
@@ -1096,7 +1103,7 @@ public sealed class Api
     private object Revert(SlotRef slot)
     {
         var s = NeedEditable();
-        var pristine = _pristine ?? throw new ApiError("没有原始存档可以对照");
+        var pristine = _pristine ?? throw new ApiError(L.T("没有原始存档可以对照", "There is no original save to compare with"));
         PKM? original = slot.IsParty
             ? slot.Index < pristine.PartyCount ? pristine.GetPartySlotAtIndex(slot.Index) : null
             : pristine.GetBoxSlotAtIndex(slot.Box, slot.Index);
@@ -1105,7 +1112,7 @@ public sealed class Api
             if (s.IsEmpty(slot))
                 return Detail(slot);
             if (!s.CanDelete(slot))
-                throw new ApiError("这个位置原来是空的，但队伍里至少要留一只宝可梦");
+                throw new ApiError(L.T("这个位置原来是空的，但队伍里至少要留一只宝可梦", "This slot was empty originally, but the party must keep at least one Pokémon"));
             s.Delete(slot);
             return Detail(slot.IsParty ? SlotRef.Party(Math.Min(slot.Index, s.Sav.PartyCount)) : slot);
         }
@@ -1124,7 +1131,7 @@ public sealed class Api
     {
         var s = Need();
         if (s.IsEmpty(slot))
-            throw new ApiError("这个位置是空的");
+            throw new ApiError(L.T("这个位置是空的", "This slot is empty"));
         _clipboard = s.Get(slot).Clone();
         return new { name = s.SpeciesName(_clipboard) };
     }
@@ -1132,7 +1139,7 @@ public sealed class Api
     private object Paste(SlotRef slot)
     {
         var s = NeedEditable();
-        var pk = _clipboard?.Clone() ?? throw new ApiError("还没有复制宝可梦");
+        var pk = _clipboard?.Clone() ?? throw new ApiError(L.T("还没有复制宝可梦", "No Pokémon has been copied yet"));
         return Place(s, slot, pk);
     }
 
@@ -1142,7 +1149,7 @@ public sealed class Api
         if (incoming.GetType() != s.Sav.PKMType)
         {
             pk = EntityConverter.ConvertToType(incoming, s.Sav.PKMType, out var result)
-                ?? throw new ApiError($"这只宝可梦不能放进这个存档（{result}）");
+                ?? throw new ApiError(L.T($"这只宝可梦不能放进这个存档（{result}）", $"This Pokémon cannot go into this save ({result})"));
         }
         slot = s.Set(slot, pk);
         return DetailOf(slot, pk);
@@ -1152,7 +1159,7 @@ public sealed class Api
     {
         var s = Need();
         if (s.IsEmpty(slot))
-            throw new ApiError("这个位置是空的");
+            throw new ApiError(L.T("这个位置是空的", "This slot is empty"));
         var pk = s.Get(slot);
         var buffer = new byte[pk.SIZE_PARTY];
         pk.WriteDecryptedDataParty(buffer);
@@ -1164,7 +1171,7 @@ public sealed class Api
     {
         var s = NeedEditable();
         var data = File.ReadAllBytes(path);
-        var pk = EntityFormat.GetFromBytes(data, s.Sav.Context) ?? throw new ApiError("这个文件不是宝可梦数据");
+        var pk = EntityFormat.GetFromBytes(data, s.Sav.Context) ?? throw new ApiError(L.T("这个文件不是宝可梦数据", "This file is not Pokémon data"));
         return Place(s, slot, pk);
     }
 
@@ -1198,7 +1205,7 @@ public sealed class Api
     }
 
     private InventoryPouch FindPouch(int type) =>
-        Need().Bag.Pouches.FirstOrDefault(p => (int)p.Type == type) ?? throw new ApiError("没有这个口袋");
+        Need().Bag.Pouches.FirstOrDefault(p => (int)p.Type == type) ?? throw new ApiError(L.T("没有这个口袋", "No such pocket"));
 
     private object SetPouch(int type, JsonArray items)
     {
@@ -1226,13 +1233,13 @@ public sealed class Api
                 pouch.ModifyAllCount(s.Bag, count);
                 break;
             case "sort":
-                pouch.SortByName(s.Hack?.Rom.ItemNameArray() ?? Names.S.itemlist);
+                pouch.SortByName(s.Hack?.Labels.ItemArray() ?? Names.S.itemlist);
                 break;
             case "clear":
                 pouch.RemoveAll();
                 break;
             default:
-                throw new ApiError($"不支持的操作 {action}");
+                throw new ApiError(L.T($"不支持的操作 {action}", $"Unsupported action {action}"));
         }
         s.CommitBag();
         return new { pouch = PouchDto(pouch), warning = (string?)null };
@@ -1276,28 +1283,28 @@ public sealed class Api
     {
         var s = Need();
         var sav = s.Sav;
-        int V() => ToInt(value) ?? throw new ApiError("缺少数值");
+        int V() => ToInt(value) ?? throw new ApiError(L.T("缺少数值", "Missing value"));
         switch (field)
         {
             case "name":
             {
                 var text = value is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
                 if (s.HasUnknownHackEncoding || s.NeedsRom)
-                    throw new ApiError("这个汉化版的中文编码不认识，名字不能改");
+                    throw new ApiError(L.T("这个汉化版的中文编码不认识，名字不能改", "This fan translation uses an unknown Chinese encoding, so the name cannot be changed"));
                 if (s.Hack is { } h)
                 {
                     if (!h.TrySetTrainerName(text, out var err))
-                        throw new ApiError("名字没改成：" + err);
+                        throw new ApiError(L.T("名字没改成：", "Could not set the name: ") + err);
                 }
                 else if (s.UseChineseTable && sav is SAV4 s4)
                 {
                     if (!Gen4ChineseCodec.TrySetString(s4.OriginalTrainerTrash, text, sav.MaxStringLengthTrainer, sav.Language, out var err))
-                        throw new ApiError("名字没改成：" + err);
+                        throw new ApiError(L.T("名字没改成：", "Could not set the name: ") + err);
                 }
                 else
                 {
                     if (text.Length > sav.MaxStringLengthTrainer)
-                        throw new ApiError($"名字太长（最多 {sav.MaxStringLengthTrainer} 个字）");
+                        throw new ApiError(L.T($"名字太长（最多 {sav.MaxStringLengthTrainer} 个字）", $"The name is too long (max {sav.MaxStringLengthTrainer} characters)"));
                     sav.OT = text;
                 }
                 break;
@@ -1324,7 +1331,7 @@ public sealed class Api
                 sav.PlayedSeconds = Math.Clamp(V(), 0, 59);
                 break;
             default:
-                throw new ApiError($"不支持修改 {field}");
+                throw new ApiError(L.T($"不支持修改 {field}", $"Cannot edit {field}"));
         }
         s.MarkDirty();
         return Trainer();
@@ -1343,8 +1350,10 @@ public sealed class Api
             {
                 status = "confirm",
                 message = emu.Name == "mGBA"
-                    ? "mGBA 正在用这个存档运行游戏。现在保存的话，游戏下次存档会把这次修改覆盖掉。请先在 mGBA 里关闭游戏（或退出 mGBA）再保存；改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。"
-                    : "DeSmuME 正在用这个存档运行游戏。现在保存的话，游戏下次存档会把这次修改覆盖掉。请先在 DeSmuME 里卸载 ROM（或退出模拟器）再保存。",
+                    ? L.T("mGBA 正在用这个存档运行游戏。现在保存的话，游戏下次存档会把这次修改覆盖掉。请先在 mGBA 里关闭游戏（或退出 mGBA）再保存；改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。",
+                        "mGBA is running a game with this save. If you save now, the game's next save will overwrite these changes. Close the game in mGBA (or quit mGBA) first. When you reopen the game, continue from the in-game save, not a save state.")
+                    : L.T("DeSmuME 正在用这个存档运行游戏。现在保存的话，游戏下次存档会把这次修改覆盖掉。请先在 DeSmuME 里卸载 ROM（或退出模拟器）再保存。",
+                        "DeSmuME is running a game with this save. If you save now, the game's next save will overwrite these changes. Unload the ROM in DeSmuME (or quit the emulator) first."),
             };
         }
         var backup = s.Save(target);

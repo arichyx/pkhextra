@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { assetUrl } from "@/lib/api";
 import { typeColor } from "@/lib/pokemon";
@@ -26,7 +27,7 @@ export function PokemonArt({ name, types, sprite, shiny, egg, size, className, b
   const url = sprite && broken !== sprite ? assetUrl(sprite) : undefined;
   const c1 = egg ? "#e9dfc4" : typeColor(types[0]);
   const c2 = egg ? "#b9a77a" : typeColor(types[1] ?? types[0]);
-  const glyph = egg ? "蛋" : Array.from(name)[0] ?? "?";
+  const glyph = egg ? t("蛋", "E") : Array.from(name)[0] ?? "?";
 
   return (
     <div

@@ -18,7 +18,12 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
 
     public bool HasMon(PKM pk) => pk is PK3 p && p.SpeciesInternal != 0;
 
-    public string SpeciesName(PKM pk) => pk.IsEgg ? "蛋" : Rom.SpeciesName(SpeciesOf(pk));
+    private HackNames? _labels;
+
+    /// <summary>界面上显示的名字（按界面语言；英文界面用官方英文名）。</summary>
+    public HackNames Labels => _labels ??= new HackNames(Rom);
+
+    public string SpeciesName(PKM pk) => pk.IsEgg ? Names.Egg : Labels.Species(SpeciesOf(pk));
 
     // ───────────── 等级 / 能力值 ─────────────
 
@@ -116,7 +121,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
     public void SetMove(PKM pk, int i, ushort move)
     {
         if (move >= Rom.MoveCount)
-            throw new InvalidOperationException("没有这个招式");
+            throw new InvalidOperationException(L.T("没有这个招式", "No such move"));
         switch (i)
         {
             case 0: pk.Move1 = move; break;
@@ -212,7 +217,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
     public void ChangeSpecies(PKM pk, ushort species)
     {
         if (!Rom.IsValidSpecies(species))
-            throw new InvalidOperationException("没有这个种类");
+            throw new InvalidOperationException(L.T("没有这个种类", "No such species"));
         var p3 = (PK3)pk;
         int level = Level(pk);
         int abilityIndex = AbilityIndex(pk);
@@ -229,7 +234,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
     public PK3 Create(ushort species, int level, PKM? template)
     {
         if (!Rom.IsValidSpecies(species))
-            throw new InvalidOperationException("没有这个种类");
+            throw new InvalidOperationException(L.T("没有这个种类", "No such species"));
         var pk = new PK3
         {
             SpeciesInternal = species,

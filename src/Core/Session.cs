@@ -73,9 +73,12 @@ public sealed class Session
     /// <summary>这个位置有没有宝可梦。三代看内部编号（改版新加的种类 PKHeX 换算不出全国编号）。</summary>
     public bool HasMon(PKM pk) => pk is PK3 p ? p.SpeciesInternal != 0 : pk.Species != 0;
 
-    public string SpeciesName(PKM pk) => Hack?.SpeciesName(pk) ?? (pk.IsEgg ? "蛋" : Names.Species(pk.Species));
+    public string SpeciesName(PKM pk) => Hack?.SpeciesName(pk) ?? (pk.IsEgg ? Names.Egg : Names.Species(pk.Species));
 
-    public string ItemName(int item) => Hack?.Rom.ItemName(item) ?? (Sav.Generation == 3 ? Names.Item3(item) : Names.Item(item));
+    public string ItemName(int item) => Hack?.Labels.Item(item) ?? (Sav.Generation == 3 ? Names.Item3(item) : Names.Item(item));
+
+    /// <summary>切换界面语言后，下拉框的数据源要按新语言重建。</summary>
+    public void RefreshSources() => GameInfo.FilteredSources = new FilteredGameDataSource(Sav, GameInfo.Sources);
 
     /// <summary>
     /// PKHeX 写队伍时，种类换算成 0 的（改版新加的种类）会被当成空位，把队伍数量改小。改版存档写完再改回来。
@@ -157,12 +160,12 @@ public sealed class Session
         error = "";
         if (!File.Exists(path))
         {
-            error = "文件不存在";
+            error = L.T("文件不存在", "File not found");
             return null;
         }
         if (!SaveUtil.TryGetSaveFile(path, out var sav))
         {
-            error = "无法识别这个存档（不是 PKHeX 支持的格式，或者文件损坏）";
+            error = L.T("无法识别这个存档（不是 PKHeX 支持的格式，或者文件损坏）", "Unrecognized save file (not a format PKHeX supports, or the file is damaged)");
             return null;
         }
         return new Session(sav, path);
@@ -283,7 +286,7 @@ public sealed class Session
         if (from == to)
             return to;
         if (IsEmpty(from))
-            throw new InvalidOperationException("这个位置是空的");
+            throw new InvalidOperationException(L.T("这个位置是空的", "This slot is empty"));
         var none = EntityImportSettings.None;
         var a = Get(from);
         bool toEmpty = IsEmpty(to);
@@ -318,7 +321,7 @@ public sealed class Session
             if (toEmpty)
             {
                 if (list.Count >= 6)
-                    throw new InvalidOperationException("队伍已经满 6 只了");
+                    throw new InvalidOperationException(L.T("队伍已经满 6 只了", "The party is already full (6 Pokémon)"));
                 list.Add(a);
                 result = SlotRef.Party(list.Count - 1);
                 Sav.SetBoxSlotAtIndex(Sav.BlankPKM, from.Box, from.Index, none);
@@ -337,7 +340,7 @@ public sealed class Session
             if (toEmpty)
             {
                 if (list.Count <= 1)
-                    throw new InvalidOperationException("队伍里至少要留一只宝可梦");
+                    throw new InvalidOperationException(L.T("队伍里至少要留一只宝可梦", "The party must keep at least one Pokémon"));
                 list.RemoveAt(from.Index);
             }
             else
@@ -395,7 +398,7 @@ public sealed class Session
         {
             if (value.Length > pk.MaxStringLengthNickname)
             {
-                error = $"太长了（最多 {pk.MaxStringLengthNickname} 个字）";
+                error = L.T($"太长了（最多 {pk.MaxStringLengthNickname} 个字）", $"Too long (max {pk.MaxStringLengthNickname} characters)");
                 return false;
             }
             pk.Nickname = value;
@@ -413,7 +416,7 @@ public sealed class Session
             return Gen4ChineseCodec.TrySetString(pk.OriginalTrainerTrash, value, pk.MaxStringLengthTrainer, pk.Language, out error);
         if (value.Length > pk.MaxStringLengthTrainer)
         {
-            error = $"太长了（最多 {pk.MaxStringLengthTrainer} 个字）";
+            error = L.T($"太长了（最多 {pk.MaxStringLengthTrainer} 个字）", $"Too long (max {pk.MaxStringLengthTrainer} characters)");
             return false;
         }
         pk.OriginalTrainerName = value;
@@ -493,7 +496,7 @@ public sealed class Session
             name = "";
         }
         if (string.IsNullOrWhiteSpace(name) || HasUnknownHackEncoding || UseChineseTable || Hack is not null || NeedsRom)
-            return $"盒子 {box + 1}";
+            return L.T($"盒子 {box + 1}", $"Box {box + 1}");
         return $"{box + 1}. {name}";
     }
 
@@ -555,7 +558,7 @@ public sealed class Session
             pouch.Items[i] = pouch.GetEmpty();
         Bag.CopyTo(Sav);
         MarkDirty();
-        return dropped > 0 ? $"口袋满了，有 {dropped} 种道具没放进去" : null;
+        return dropped > 0 ? L.T($"口袋满了，有 {dropped} 种道具没放进去", $"The pocket is full; {dropped} kinds of items did not fit") : null;
     }
 
     public void CommitBag()
@@ -597,7 +600,7 @@ public sealed class Session
         get
         {
             var game = Names.GameName(Sav.Version);
-            return $"{game} · 训练家 {TrainerName} · ID {Sav.DisplayTID:D5}";
+            return L.T($"{game} · 训练家 {TrainerName} · ID {Sav.DisplayTID:D5}", $"{game} · Trainer {TrainerName} · ID {Sav.DisplayTID:D5}");
         }
     }
 

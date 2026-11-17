@@ -3,6 +3,7 @@ import { ChevronsUpDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface SearchOption {
@@ -35,8 +36,8 @@ export function SearchSelect<T extends SearchOption>({
   options,
   value,
   onChange,
-  placeholder = "选择…",
-  searchPlaceholder = "搜索…",
+  placeholder,
+  searchPlaceholder,
   renderOption,
   renderValue,
   disabled,
@@ -44,6 +45,9 @@ export function SearchSelect<T extends SearchOption>({
   id,
   width = 300,
 }: Props<T>) {
+  const t = useT();
+  placeholder ??= t("选择…", "Choose…");
+  searchPlaceholder ??= t("搜索…", "Search…");
   const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState("");
   const setOpen = (o: boolean) => {
@@ -78,7 +82,7 @@ export function SearchSelect<T extends SearchOption>({
         >
           <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           <CommandList className="max-h-72">
-            <CommandEmpty>没有找到</CommandEmpty>
+            <CommandEmpty>{t("没有找到", "No results")}</CommandEmpty>
             <CommandGroup>
               {open &&
                 options.map((o) => (
@@ -92,7 +96,7 @@ export function SearchSelect<T extends SearchOption>({
                     }}
                   >
                     {renderOption ? renderOption(o) : o.t}
-                    {byAlias(o) && <span className="ml-auto shrink-0 text-xs text-muted-foreground">即“{o.a}”</span>}
+                    {byAlias(o) && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t(`即“${o.a}”`, `aka “${o.a}”`)}</span>}
                   </CommandItem>
                 ))}
             </CommandGroup>

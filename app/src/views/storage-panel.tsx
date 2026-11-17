@@ -13,7 +13,8 @@ import {
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PokemonArt } from "@/components/pokemon-art";
 import { type FilledSummary, type Slot, type Summary, sameSlot, slotKey } from "@/lib/api";
-import { GENDER_SYMBOL } from "@/lib/pokemon";
+import { useT } from "@/lib/i18n";
+import { GENDER_SYMBOL, shownName } from "@/lib/pokemon";
 import {
   askDelete,
   copyPokemon,
@@ -114,6 +115,7 @@ function useSlotDrag() {
 
 function SlotMenu({ slot, pk, children }: { slot: Slot; pk: Summary; children: React.ReactNode }) {
   const pkFmt = useApp((s) => s.info?.generation ?? 4);
+  const t = useT();
   return (
     <ContextMenu onOpenChange={(o) => o && void select(slot)}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
@@ -121,11 +123,11 @@ function SlotMenu({ slot, pk, children }: { slot: Slot; pk: Summary; children: R
         <ContextMenuGroup>
           <ContextMenuItem disabled={pk.empty} onSelect={() => void copyPokemon(slot)}>
             <CopyIcon />
-            复制
+            {t("复制", "Copy")}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => void pastePokemon(slot)}>
             <ClipboardPasteIcon />
-            粘贴到这里
+            {t("粘贴到这里", "Paste Here")}
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />
@@ -135,14 +137,14 @@ function SlotMenu({ slot, pk, children }: { slot: Slot; pk: Summary; children: R
             onSelect={async () => {
               if (pk.empty) return;
               const path = await saveDialog({
-                defaultPath: `${pk.nickname || pk.name}.pk${pkFmt}`,
-                filters: [{ name: "宝可梦数据", extensions: [`pk${pkFmt}`] }],
+                defaultPath: `${shownName(pk, pk.name)}.pk${pkFmt}`,
+                filters: [{ name: t("宝可梦数据", "Pokémon data"), extensions: [`pk${pkFmt}`] }],
               });
               if (path) await exportPokemon(path, slot);
             }}
           >
             <UploadIcon />
-            导出为文件…
+            {t("导出为文件…", "Export to File…")}
           </ContextMenuItem>
           <ContextMenuItem
             onSelect={async () => {
@@ -151,14 +153,14 @@ function SlotMenu({ slot, pk, children }: { slot: Slot; pk: Summary; children: R
             }}
           >
             <DownloadIcon />
-            从文件导入…
+            {t("从文件导入…", "Import from File…")}
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
-          <ContextMenuItem variant="destructive" disabled={pk.empty} onSelect={() => !pk.empty && askDelete(slot, pk.nickname || pk.name)}>
+          <ContextMenuItem variant="destructive" disabled={pk.empty} onSelect={() => !pk.empty && askDelete(slot, shownName(pk, pk.name))}>
             <Trash2Icon />
-            放生（删除）
+            {t("放生（删除）", "Release (Delete)")}
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>
@@ -188,6 +190,7 @@ function PartyCard({
   dimmed: boolean;
   onPointerDown: (e: React.PointerEvent) => void;
 }) {
+  const t = useT();
   return (
     <SlotMenu slot={pk.slot} pk={pk}>
       <button
@@ -205,13 +208,13 @@ function PartyCard({
         )}
       >
         {pk.empty ? (
-          <span className="w-full text-center text-xs">空位</span>
+          <span className="w-full text-center text-xs">{t("空位", "Empty")}</span>
         ) : (
           <>
             <PokemonArt name={pk.name} types={pk.types} sprite={pk.sprite} shiny={pk.shiny} egg={pk.egg} size={42} />
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="truncate text-[13px] font-medium">
-                {pk.nickname || pk.name}
+                {shownName(pk, pk.name)}
                 {!pk.egg && pk.gender < 2 && (
                   <span className={cn("ml-1 text-xs", pk.gender ? "text-pink-300" : "text-sky-300")}>
                     {GENDER_SYMBOL[pk.gender]}
@@ -219,7 +222,7 @@ function PartyCard({
                 )}
               </span>
               <span className="tabular text-[11px] text-muted-foreground">
-                {pk.egg ? "还没孵化" : `Lv. ${pk.level}`}
+                {pk.egg ? t("还没孵化", "Not hatched") : `Lv. ${pk.level}`}
                 {pk.heldItemName && <span className="ml-1.5 text-muted-foreground/70">· {pk.heldItemName}</span>}
               </span>
             </div>
@@ -243,13 +246,14 @@ function BoxCell({
   dimmed: boolean;
   onPointerDown: (e: React.PointerEvent) => void;
 }) {
+  const t = useT();
   return (
     <SlotMenu slot={pk.slot} pk={pk}>
       <button
         type="button"
         {...slotData(pk.slot)}
         onPointerDown={onPointerDown}
-        title={pk.empty ? undefined : `${pk.nickname || pk.name} · Lv.${pk.level}`}
+        title={pk.empty ? undefined : `${shownName(pk, pk.name)} · Lv.${pk.level}`}
         className={cn(
           "relative flex aspect-square items-center justify-center rounded-xl transition-[background,box-shadow,opacity,transform] focus-visible:outline-2 focus-visible:outline-primary/50",
           pk.empty ? "bg-black/18 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35)] hover:bg-white/4" : "hover:scale-[1.04]",
@@ -262,7 +266,7 @@ function BoxCell({
           <>
             <PokemonArt name={pk.name} types={pk.types} sprite={pk.sprite} shiny={pk.shiny} egg={pk.egg} size={52} />
             <span className="tabular absolute right-1 bottom-0.5 rounded-md bg-black/55 px-1 text-[10px] leading-4 font-medium text-white/85">
-              {pk.egg ? "蛋" : pk.level}
+              {pk.egg ? t("蛋", "Egg") : pk.level}
             </span>
           </>
         )}
@@ -278,6 +282,7 @@ export function StoragePanel() {
   const info = useApp((s) => s.info);
   const selected = useApp((s) => s.selected);
   const { drag, over, begin } = useSlotDrag();
+  const t = useT();
 
   if (!storage || !info) return null;
 
@@ -293,7 +298,7 @@ export function StoragePanel() {
     <div className="flex w-[452px] shrink-0 flex-col gap-6 overflow-y-auto px-6 pt-1 pb-6 *:shrink-0">
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-[13px] font-semibold tracking-wide text-foreground/90">队伍</h2>
+          <h2 className="text-[13px] font-semibold tracking-wide text-foreground/90">{t("队伍", "Party")}</h2>
           <span className="tabular text-xs text-muted-foreground">{storage.partyCount} / 6</span>
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -305,7 +310,7 @@ export function StoragePanel() {
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center gap-1.5">
-          <Button data-box-nav="prev" variant="ghost" size="icon-sm" onClick={() => void setBox(storage.box - 1)} aria-label="上一个盒子">
+          <Button data-box-nav="prev" variant="ghost" size="icon-sm" onClick={() => void setBox(storage.box - 1)} aria-label={t("上一个盒子", "Previous box")}>
             <ChevronLeftIcon />
           </Button>
           <Select value={String(storage.box)} onValueChange={(v) => void setBox(Number(v))}>
@@ -326,7 +331,7 @@ export function StoragePanel() {
               </SelectGroup>
             </SelectContent>
           </Select>
-          <Button data-box-nav="next" variant="ghost" size="icon-sm" onClick={() => void setBox(storage.box + 1)} aria-label="下一个盒子">
+          <Button data-box-nav="next" variant="ghost" size="icon-sm" onClick={() => void setBox(storage.box + 1)} aria-label={t("下一个盒子", "Next box")}>
             <ChevronRightIcon />
           </Button>
         </div>
@@ -336,7 +341,10 @@ export function StoragePanel() {
           ))}
         </div>
         <p className="text-center text-[11px] text-muted-foreground/70">
-          拖动可以移动或交换位置 · 拖到箭头上可以换盒子 · 右键有更多操作
+          {t(
+            "拖动可以移动或交换位置 · 拖到箭头上可以换盒子 · 右键有更多操作",
+            "Drag to move or swap · Drop on an arrow to change boxes · Right-click for more",
+          )}
         </p>
       </section>
 

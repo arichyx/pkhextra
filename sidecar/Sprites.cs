@@ -96,6 +96,9 @@ public sealed class Settings
     /// <summary>每个存档保留最近几份备份。</summary>
     public int KeepBackups { get; set; } = 3;
 
+    /// <summary>界面语言："zh" 或 "en"。还没选过是 null（界面按系统语言选一个告诉后台）。</summary>
+    public string? Language { get; set; }
+
     /// <summary>临时文件夹里的（测试用的副本、解压出来的）不是真正在玩的存档，不记。</summary>
     private static bool IsTemp(string path) =>
         path.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)

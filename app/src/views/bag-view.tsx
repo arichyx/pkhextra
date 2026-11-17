@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NumberInput } from "@/components/number-input";
 import { SearchSelect } from "@/components/search-select";
 import { type BagItem, type Pouch, assetUrl, rpc } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { fail, useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ export function BagView() {
   const [active, setActive] = useState<number | null>(null);
   const [filter, setFilter] = useState("");
   const [bulkCount, setBulkCount] = useState(99);
+  const t = useT();
 
   useEffect(() => {
     rpc<Pouch[]>("bag")
@@ -123,11 +125,14 @@ export function BagView() {
           <CardHeader className="border-b">
             <CardTitle className="text-lg">{pouch.name}</CardTitle>
             <CardDescription>
-              {pouch.items.length} 种，最多 {pouch.capacity} 种 · 每种最多 {pouch.maxCount} 个
+              {t(
+                `${pouch.items.length} 种，最多 ${pouch.capacity} 种 · 每种最多 ${pouch.maxCount} 个`,
+                `${pouch.items.length} ${pouch.items.length === 1 ? "kind" : "kinds"}, up to ${pouch.capacity} · up to ${pouch.maxCount} each`,
+              )}
             </CardDescription>
             <CardAction className="flex items-center gap-2">
               <Input
-                placeholder="筛选…"
+                placeholder={t("筛选…", "Filter…")}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 className="h-8 w-36"
@@ -137,17 +142,17 @@ export function BagView() {
                 width={280}
                 options={allowedOptions}
                 value={0}
-                placeholder="添加道具…"
-                searchPlaceholder="搜索可以放进这个口袋的道具…"
+                placeholder={t("添加道具…", "Add item…")}
+                searchPlaceholder={t("搜索可以放进这个口袋的道具…", "Search items that fit this pocket…")}
                 renderValue={() => (
                   <span className="flex items-center gap-1.5 text-foreground">
                     <PlusIcon className="size-4" />
-                    添加道具
+                    {t("添加道具", "Add Item")}
                   </span>
                 )}
                 onChange={(id) => {
                   if (list.some((x) => x.id === id)) {
-                    toast("口袋里已经有了");
+                    toast(t("口袋里已经有了", "Already in this pocket"));
                     return;
                   }
                   void commit([...list, { id, count: 1 }]);
@@ -155,7 +160,7 @@ export function BagView() {
               />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon-sm" aria-label="更多操作">
+                  <Button variant="outline" size="icon-sm" aria-label={t("更多操作", "More actions")}>
                     <MoreHorizontalIcon />
                   </Button>
                 </DropdownMenuTrigger>
@@ -163,20 +168,20 @@ export function BagView() {
                   <DropdownMenuGroup>
                     <DropdownMenuItem onSelect={() => void action("giveAll", bulkCount)}>
                       <PackagePlusIcon />
-                      放入全部道具（每种 {bulkCount} 个）
+                      {t(`放入全部道具（每种 ${bulkCount} 个）`, `Add All Items (${bulkCount} each)`)}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void action("setAll", bulkCount)}>
                       <SlidersHorizontalIcon />
-                      现有道具都改成 {bulkCount} 个
+                      {t(`现有道具都改成 ${bulkCount} 个`, `Set All Counts to ${bulkCount}`)}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void action("sort")}>
                       <ArrowDownAZIcon />
-                      按名字排序
+                      {t("按名字排序", "Sort by Name")}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
                   <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                    批量数量
+                    {t("批量数量", "Bulk count")}
                     <NumberInput
                       className="h-7 w-20"
                       min={1}
@@ -190,7 +195,7 @@ export function BagView() {
                   <DropdownMenuGroup>
                     <DropdownMenuItem variant="destructive" onSelect={() => void action("clear")}>
                       <Eraser />
-                      清空这个口袋
+                      {t("清空这个口袋", "Empty This Pocket")}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
@@ -204,8 +209,10 @@ export function BagView() {
                   <EmptyMedia variant="icon">
                     <PackageIcon />
                   </EmptyMedia>
-                  <EmptyTitle>口袋是空的</EmptyTitle>
-                  <EmptyDescription>点右上角“添加道具”，或者在“…”里一次放入全部道具。</EmptyDescription>
+                  <EmptyTitle>{t("口袋是空的", "This pocket is empty")}</EmptyTitle>
+                  <EmptyDescription>
+                    {t("点右上角“添加道具”，或者在“…”里一次放入全部道具。", "Use Add Item at the top right, or add every item at once from the “…” menu.")}
+                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
@@ -229,7 +236,7 @@ export function BagView() {
                       variant="ghost"
                       size="icon-sm"
                       className="opacity-0 group-hover:opacity-100"
-                      aria-label="移除"
+                      aria-label={t("移除", "Remove")}
                       onClick={() => void commit(list.filter((_, j) => j !== i))}
                     >
                       <XIcon />

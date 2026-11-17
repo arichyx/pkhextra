@@ -51,7 +51,7 @@ void Run(JsonNode? id, string method, JsonObject p)
     catch (Exception ex)
     {
         Console.Error.WriteLine(ex);
-        Respond(id, null, $"内部错误：{ex.Message}");
+        Respond(id, null, L.T("内部错误：", "Internal error: ") + ex.Message);
     }
 }
 
@@ -72,7 +72,7 @@ while (await stdin.ReadLineAsync() is { } line)
     }
     catch (Exception ex)
     {
-        Respond(null, null, "请求格式错误：" + ex.Message);
+        Respond(null, null, L.T("请求格式错误：", "Malformed request: ") + ex.Message);
         continue;
     }
     var id = req["id"];

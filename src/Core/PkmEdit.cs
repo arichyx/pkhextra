@@ -83,7 +83,7 @@ public static class PkmEdit
     public static void SetAbilityId(PKM pk, int ability)
     {
         if (!CanSetAnyAbility(pk))
-            throw new InvalidOperationException("三代的存档只记录“第几个特性”，不能改成别的特性");
+            throw new InvalidOperationException(L.T("三代的存档只记录“第几个特性”，不能改成别的特性", "Gen 3 saves only store which of the two abilities is used, so it cannot be set to another ability"));
         if (pk.PersonalInfo is IPersonalAbility12 pa)
         {
             int idx = pa.GetIndexOfAbility(ability);
@@ -314,7 +314,7 @@ public static class PkmEdit
         }
         catch (Exception ex)
         {
-            return "合法性检查出错：" + ex.Message;
+            return L.T("合法性检查出错：", "Legality check failed: ") + ex.Message;
         }
     }
 

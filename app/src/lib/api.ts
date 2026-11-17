@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getLang } from "./i18n";
 
 // ───────── 后台进程（C# / PKHeX.Core）返回的数据 ─────────
 
@@ -23,6 +24,8 @@ export interface AppSettings {
   backupFolder: string;
   /** 每个存档保留最近几份备份 */
   keepBackups: number;
+  /** 界面语言；还没选过是 null */
+  language?: "zh" | "en" | null;
 }
 
 /** 三代改版：ROM 里改过的一个特性 */
@@ -280,11 +283,26 @@ export async function rpc<T = unknown>(method: string, params: Record<string, un
   try {
     r = await invoke<RpcResponse<T>>("rpc", { method, params });
   } catch (e) {
-    throw new RpcError(String(e));
+    throw new RpcError(translateBridgeError(String(e)));
   }
   if (typeof r.dirty === "boolean") onDirty(r.dirty);
   if (r.error) throw new RpcError(r.error.message);
   return r.result as T;
+}
+
+/** Rust 那层的几句错误是中文写死的（改 Rust 要重启程序），英文界面在这里翻一下。 */
+function translateBridgeError(msg: string): string {
+  if (getLang() !== "en") return msg;
+  const known: [string, string][] = [
+    ["后台进程意外退出了", "The backend process exited unexpectedly"],
+    ["后台进程没有回应", "The backend process did not respond"],
+    ["后台进程启动失败：", "Could not start the backend process: "],
+    ["找不到后台进程：", "Backend process not found: "],
+    ["发不出请求：", "Could not send the request: "],
+    ["找不到程序目录", "Could not find the program folder"],
+  ];
+  for (const [zh, en] of known) if (msg.startsWith(zh)) return en + msg.slice(zh.length);
+  return msg;
 }
 
 export const assetUrl = (path?: string) => (path ? convertFileSrc(path) : undefined);

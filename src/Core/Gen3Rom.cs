@@ -148,7 +148,7 @@ public static class Gen3ChineseText
         {
             if (!rune.IsBmp)
             {
-                error = $"“{rune}”游戏里没有这个字";
+                error = L.T($"“{rune}”游戏里没有这个字", $"The game has no character “{rune}”");
                 return false;
             }
             char c = (char)rune.Value;
@@ -163,13 +163,13 @@ public static class Gen3ChineseText
             }
             else
             {
-                error = $"“{c}”游戏里没有这个字";
+                error = L.T($"“{c}”游戏里没有这个字", $"The game has no character “{c}”");
                 return false;
             }
         }
         if (buf.Count > maxBytes)
         {
-            error = $"太长了（最多 {maxBytes / 2} 个汉字，或者 {maxBytes} 个字母）";
+            error = L.T($"太长了（最多 {maxBytes / 2} 个汉字，或者 {maxBytes} 个字母）", $"Too long (max {maxBytes / 2} Chinese characters or {maxBytes} letters)");
             return false;
         }
         bytes = [.. buf];
@@ -264,7 +264,7 @@ public sealed class Gen3Rom
             if (Cache.TryGetValue(key, out var cached))
             {
                 if (cached is null)
-                    error = "这个 ROM 不是中文的绿宝石/火红/叶绿（或其改版），读不出数据";
+                    error = L.T("这个 ROM 不是中文的绿宝石/火红/叶绿（或其改版），读不出数据", "This ROM is not a Chinese Emerald/FireRed/LeafGreen (or a hack of one), so its data cannot be read");
                 return cached;
             }
             var rom = File.ReadAllBytes(path);
@@ -274,14 +274,14 @@ public sealed class Gen3Rom
         }
         catch (Exception ex)
         {
-            error = "读取 ROM 失败：" + ex.Message;
+            error = L.T("读取 ROM 失败：", "Could not read the ROM: ") + ex.Message;
             return null;
         }
     }
 
     private static Gen3Rom? Parse(string path, byte[] rom, out string error)
     {
-        error = "这个 ROM 不是中文的绿宝石/火红/叶绿（或其改版），读不出数据";
+        error = L.T("这个 ROM 不是中文的绿宝石/火红/叶绿（或其改版），读不出数据", "This ROM is not a Chinese Emerald/FireRed/LeafGreen (or a hack of one), so its data cannot be read");
         if (rom.Length < 0x400000)
             return null;
         var code = Encoding.ASCII.GetString(rom, 0xAC, 4);
@@ -312,7 +312,7 @@ public sealed class Gen3Rom
         int Ptr(int headerOffset)
         {
             uint v = BinaryPrimitives.ReadUInt32LittleEndian(rom.AsSpan(headerOffset));
-            return v >= RomBase && v < RomBase + rom.Length ? (int)(v - RomBase) : throw new InvalidDataException("ROM 头里的地址不对");
+            return v >= RomBase && v < RomBase + rom.Length ? (int)(v - RomBase) : throw new InvalidDataException(L.T("ROM 头里的地址不对", "Bad address in the ROM header"));
         }
 
         int speciesNames = Ptr(0x144), moveNames = Ptr(0x148), personal = Ptr(0x1BC),
@@ -335,7 +335,7 @@ public sealed class Gen3Rom
         _personalOffset = personal;
         _personal = Slice(rom, personal, SpeciesCount * PersonalSize).ToArray();
         if (_personal.Length < SpeciesCount * PersonalSize)
-            throw new InvalidDataException("种类数据表不完整");
+            throw new InvalidDataException(L.T("种类数据表不完整", "The species data table is incomplete"));
         // “?” 之类的空位（种族值全是 0）不算
         for (int i = 1; i < SpeciesCount; i++)
         {
@@ -610,9 +610,9 @@ public sealed class Gen3Rom
     public string? PatchSecondAbility(int species, int ability, string backupRoot)
     {
         if (!IsValidSpecies(species))
-            throw new InvalidOperationException("没有这个种类");
+            throw new InvalidOperationException(L.T("没有这个种类", "No such species"));
         if (!IsValidAbility(ability))
-            throw new InvalidOperationException("没有这个特性");
+            throw new InvalidOperationException(L.T("没有这个特性", "No such ability"));
         string? created = null;
         var backup = OriginalBackupPath(backupRoot);
         if (!File.Exists(backup))
@@ -668,10 +668,10 @@ public sealed class Gen3Rom
     public void RevertAbility(int species, int slot, string backupRoot)
     {
         if (!IsValidSpecies(species) || slot is not (1 or 2))
-            throw new InvalidOperationException("没有这个修改");
+            throw new InvalidOperationException(L.T("没有这个修改", "No such edit"));
         var backup = OriginalBackupPath(backupRoot);
         if (!File.Exists(backup))
-            throw new InvalidOperationException("找不到原版 ROM 的备份");
+            throw new InvalidOperationException(L.T("找不到原版 ROM 的备份", "The backup of the original ROM is missing"));
         int i = species * PersonalSize + 21 + slot;
         WritePersonalByte(i, ReadFile(backup, _personalOffset + i, 1)[0]);
     }
@@ -695,9 +695,9 @@ public sealed class Gen3Rom
         return buf;
     }
 
-    public string AbilityName(int id) => id == 0 ? "—" : _abilities.TryGetValue(id, out var n) ? n : $"特性#{id}";
+    public string AbilityName(int id) => id == 0 ? "—" : _abilities.TryGetValue(id, out var n) ? n : L.T($"特性#{id}", $"Ability #{id}");
 
-    public string MoveName(int move) => (uint)move < (uint)MoveCount ? _moves[move] : $"招式#{move}";
+    public string MoveName(int move) => (uint)move < (uint)MoveCount ? _moves[move] : L.T($"招式#{move}", $"Move #{move}");
 
     public int MoveType(int move) => (uint)move < (uint)MoveCount && move > 0 ? Math.Max(0, ModernType(_moveType[move])) : -1;
 
@@ -722,7 +722,7 @@ public sealed class Gen3Rom
         Enumerable.Range(1, MoveCount - 1).Select(i => (i, _moves[i], MoveType(i)));
 
     public string ItemName(int item) =>
-        item == 0 ? "" : (uint)item < (uint)ItemCount && _items[item] is { } n ? n : $"道具#{item}";
+        item == 0 ? "" : (uint)item < (uint)ItemCount && _items[item] is { } n ? n : L.T($"道具#{item}", $"Item #{item}");
 
     public IEnumerable<(int Id, string Name)> AllItems() =>
         Enumerable.Range(1, ItemCount - 1).Where(i => _items[i] is not null).Select(i => (i, _items[i]!));

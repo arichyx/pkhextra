@@ -7,17 +7,24 @@ import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandMark } from "@/components/brand";
 import { type SaveListItem, rpc } from "@/lib/api";
+import { t, useLang, useT } from "@/lib/i18n";
 import { devUpdateBackend, fail, openSave, useApp } from "@/lib/store";
 
 export async function pickAndOpen() {
-  const path = await openDialog({ multiple: false, directory: false, title: "打开存档" });
+  const path = await openDialog({ multiple: false, directory: false, title: t("打开存档", "Open Save File") });
   if (typeof path === "string") await openSave(path);
 }
 
-/** 游戏名太长（改版的名字）就只取前两个字放在方块里。 */
-const shortGame = (g: string) => (g.length <= 3 ? g : g.slice(0, 2));
+/** 方块里放的游戏简称：中文取前两个字；英文取大写字母和数字（HeartGold → HG），不够就取前三个字母。 */
+const shortGame = (g: string) => {
+  if (g.length <= 3) return g;
+  if (/[\u4e00-\u9fff]/.test(g)) return g.slice(0, 2);
+  const caps = g.replace(/[^A-Z0-9]/g, "");
+  return caps.length >= 2 ? caps.slice(0, 3) : g.slice(0, 3);
+};
 
 function SaveRow({ s }: { s: SaveListItem }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -50,7 +57,7 @@ function SaveRow({ s }: { s: SaveListItem }) {
               {s.time}
             </span>
           )}
-          <span className="tabular">修改于 {s.modified}</span>
+          <span className="tabular">{t(`修改于 ${s.modified}`, `Modified ${s.modified}`)}</span>
         </span>
       </div>
       <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
@@ -75,6 +82,8 @@ function SaveSection({ title, hint, saves }: { title: string; hint?: string; sav
 }
 
 export function WelcomeView() {
+  const t = useT();
+  const lang = useLang();
   const [saves, setSaves] = useState<SaveListItem[] | null>(null);
 
   useEffect(() => {
@@ -87,7 +96,7 @@ export function WelcomeView() {
         setSaves([]);
       }
     })();
-  }, []);
+  }, [lang]); // 游戏名按语言给出，切换语言要重新拉
 
   const recent = saves?.filter((s) => s.recent) ?? [];
   const found = saves?.filter((s) => !s.recent) ?? [];
@@ -100,7 +109,7 @@ export function WelcomeView() {
           <BrandMark size={72} className="drop-shadow-[0_14px_30px_rgb(240_80_110/0.35)]" />
           <div className="flex flex-col gap-1">
             <h1 className="text-3xl font-semibold tracking-tight">PKHeXtra</h1>
-            <p className="text-muted-foreground">宝可梦存档编辑器 · 支持 DeSmuME 和 mGBA · 基于 PKHeX.Core</p>
+            <p className="text-muted-foreground">{t("宝可梦存档编辑器 · 支持 DeSmuME 和 mGBA · 基于 PKHeX.Core", "Pokémon save editor · Works with DeSmuME and mGBA · Built on PKHeX.Core")}</p>
           </div>
         </header>
 
@@ -111,26 +120,35 @@ export function WelcomeView() {
           </div>
         ) : saves.length === 0 ? (
           <div className="surface rounded-2xl px-5 py-8 text-center text-sm text-muted-foreground">
-            没找到存档（DeSmuME 的存档目录、mGBA 最近玩过的游戏里都没有）。可以用下面的按钮手动打开。
+            {t(
+              "没找到存档（DeSmuME 的存档目录、mGBA 最近玩过的游戏里都没有）。可以用下面的按钮手动打开。",
+              "No saves found (none in DeSmuME's save folder or among mGBA's recent games). Use the button below to open one.",
+            )}
           </div>
         ) : (
           <>
-            {recent.length > 0 && <SaveSection title="最近打开" saves={recent} />}
-            {found.length > 0 && <SaveSection title="模拟器里的存档" hint="DeSmuME 的存档目录 · mGBA 最近玩过的游戏" saves={found} />}
+            {recent.length > 0 && <SaveSection title={t("最近打开", "Recent")} saves={recent} />}
+            {found.length > 0 && (
+              <SaveSection
+                title={t("模拟器里的存档", "Saves in Emulators")}
+                hint={t("DeSmuME 的存档目录 · mGBA 最近玩过的游戏", "DeSmuME's save folder · mGBA's recent games")}
+                saves={found}
+              />
+            )}
           </>
         )}
 
         <section className="flex items-center gap-3">
           <Button onClick={() => void pickAndOpen()}>
             <FolderOpenIcon data-icon="inline-start" />
-            打开其他存档…
+            {t("打开其他存档…", "Open Another Save…")}
             <Kbd className="ml-1 bg-black/15 text-primary-foreground/80">⌘O</Kbd>
           </Button>
           <Button variant="ghost" onClick={() => useApp.setState({ settingsOpen: true })}>
             <SettingsIcon data-icon="inline-start" />
-            设置
+            {t("设置", "Settings")}
           </Button>
-          <span className="ml-auto text-xs text-muted-foreground">也可以把存档文件直接拖进窗口</span>
+          <span className="ml-auto text-xs text-muted-foreground">{t("也可以把存档文件直接拖进窗口", "You can also drop a save file onto the window")}</span>
         </section>
       </div>
     </div>
