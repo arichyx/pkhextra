@@ -4,7 +4,7 @@ using PKHeX.Core;
 namespace PKHeXtra.Sidecar;
 
 /// <summary>
-/// 从用户自己提供的 PKHeX 仓库里找精灵图（程序本身不带任何图片）。
+/// 自动读取应用内置的精灵图；开发版读取 vendor/PKHeX 子模块。
 /// 认这几种目录：仓库根目录 / PKHeX.Drawing.PokeSprite / Resources/img。
 /// 文件命名跟 PKHeX 一样：b_{种类}[-{形态}][f].png，闪光图在 “Big Shiny Sprites” 里多一个 s。
 /// </summary>
@@ -31,6 +31,24 @@ public sealed class SpriteLocator(string? root)
             Path.Combine(path, "img"),
         ];
         return candidates.FirstOrDefault(c => Directory.Exists(Path.Combine(c, Pokemon)));
+    }
+
+    public static string? ResolveDefault()
+    {
+        // 自包含后台位于 .app/Contents/MacOS，图片位于 Contents/Resources/Sprites。
+        var bundled = Resolve(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Sprites"));
+        if (bundled is not null)
+            return Path.GetFullPath(bundled);
+#if DEBUG
+        // 不依赖启动时的工作目录，也兼容 dotnet build 到仓库中的其它目录。
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var source = Resolve(Path.Combine(dir.FullName, "vendor", "PKHeX"));
+            if (source is not null)
+                return source;
+        }
+#endif
+        return null;
     }
 
     private string? Find(string folder, string file)

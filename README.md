@@ -10,7 +10,8 @@ sidecar/        后台进程（C#）：一行一个 JSON 的请求/响应，所�
   Core/         存档、汉化码表、改版 ROM、名字、DeSmuME 检测……
   Resources/    白金汉化码表、改版名字对照表（编译进程序）
 tools/hackmap/  核对改版名字对照表的工具
-packaging/      生成程序图标
+packaging/      生成程序图标、准备图片资源
+vendor/PKHeX/   上游 PKHeX 子模块（固定版本，提供图片）
 ```
 界面 → `invoke("rpc", {method, params})` → Rust → 后台进程的 stdin；响应从 stdout 回来，
 每条响应都带 `dirty`（有没有没保存的修改）。
@@ -26,9 +27,15 @@ packaging/      生成程序图标
 - DeSmuME 正在玩这个存档时提醒；每次保存前自动备份原存档到 `~/Library/Application Support/PKHeXtra/Backups`
 
 ## 宝可梦图片
-程序本身不带任何宝可梦图片，默认显示按属性配色的文字头像。
-如果电脑上有 PKHeX 的源码（kwsch/PKHeX），在“设置”里选它的根目录，就会显示 PKHeX 自带的精灵图
-（读取 `PKHeX.Drawing.PokeSprite/Resources/img` 里的文件，不复制）。
+应用内置 PKHeX 的宝可梦、异色、道具和精灵球图片，安装后直接显示，不用下载或选择图片目录，离线也能使用。
+
+图片来源为 `vendor/PKHeX` Git 子模块，版本由主仓库固定。开发版自动读取子模块里的
+`PKHeX.Drawing.PokeSprite/Resources/img`；打包时把整个图片目录复制到
+`PKHeXtra.app/Contents/Resources/Sprites`，同时保留来源说明和上游许可证。
+
+克隆时可以用 `git clone --recurse-submodules <本仓库地址>`。`dev.sh` 和 `build-app.sh`
+也会自动初始化尚未下载的子模块；只有开发和打包需要这一步，应用运行时不联网获取图片。
+更新图片时在子模块中切换到所需提交，并提交主仓库的子模块引用变更。
 
 ## 汉化版说明
 - 《白金 简体中文版》：用 `sidecar/Resources/pt_zh_table.txt` 码表读写中文名字。这张码表来自中文修改器 pokesavplat 的 `data.dat`（表名 Pl）。

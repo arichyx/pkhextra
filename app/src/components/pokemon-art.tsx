@@ -19,7 +19,7 @@ interface Props {
 }
 
 /**
- * 宝可梦头像。用户设置了 PKHeX 精灵图文件夹就显示图片，
+ * 宝可梦头像。优先显示内置的 PKHeX 精灵图，
  * 否则显示一个按属性配色的“字标”（种类名的第一个字）。
  */
 export function PokemonArt({ name, types, sprite, shiny, egg, size, className, bare }: Props) {

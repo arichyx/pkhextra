@@ -33,7 +33,7 @@ public sealed class Api
     {
         // 用户没选过语言就跟系统走（不记进设置，系统语言改了也跟着变）
         Names.SetLanguage(_settings.Language ?? L.SystemLanguage());
-        _sprites = new SpriteLocator(SpriteLocator.Resolve(_settings.SpriteRoot));
+        _sprites = new SpriteLocator(SpriteLocator.ResolveDefault() ?? SpriteLocator.Resolve(_settings.SpriteRoot));
         Session.KeepBackups = _settings.KeepBackups;
         try { Session.PruneBackups(); }
         catch (IOException) { }

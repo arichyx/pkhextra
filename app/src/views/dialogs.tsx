@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { FolderOpenIcon, ImageIcon, XIcon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +19,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { rpc, type RomEdit } from "@/lib/api";
 import { type Lang, useLang, useT } from "@/lib/i18n";
-import { deletePokemon, fail, patchRomAbility, revertRomEdit, save, setKeepBackups, setLanguage, setSpriteRoot, useApp } from "@/lib/store";
+import { deletePokemon, fail, patchRomAbility, revertRomEdit, save, setKeepBackups, setLanguage, useApp } from "@/lib/store";
 
 /** DeSmuME 正在用这个存档运行游戏时，保存前确认一下。 */
 export function SaveConfirmDialog() {
@@ -296,22 +294,8 @@ export function RomEditsDialog() {
 export function SettingsDialog() {
   const open = useApp((s) => s.settingsOpen);
   const settings = useApp((s) => s.settings);
-  const [busy, setBusy] = useState(false);
   const t = useT();
   const lang = useLang();
-
-  const pick = async () => {
-    const dir = await openDialog({ directory: true, multiple: false, title: t("选择 PKHeX 源码文件夹", "Choose the PKHeX Source Folder") });
-    if (typeof dir !== "string") return;
-    setBusy(true);
-    try {
-      await setSpriteRoot(dir);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <Dialog open={open} onOpenChange={(o) => useApp.setState({ settingsOpen: o })}>
@@ -346,28 +330,10 @@ export function SettingsDialog() {
           <FieldSeparator />
           <Field>
             <FieldLabel>{t("宝可梦图片", "Pokémon Images")}</FieldLabel>
-            <div className="flex items-center gap-2 rounded-lg border bg-black/15 px-3 py-2">
-              <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs select-text" title={settings?.spriteDir}>
-                {settings?.spriteDir ?? t("未设置（显示文字头像）", "Not set (showing text avatars)")}
-              </span>
-              {settings?.spriteRoot && (
-                <Button variant="ghost" size="icon-xs" aria-label={t("清除", "Clear")} onClick={() => void setSpriteRoot(null).catch(fail)}>
-                  <XIcon />
-                </Button>
-              )}
-            </div>
-            <div>
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void pick()}>
-                <FolderOpenIcon data-icon="inline-start" />
-                {t("选择文件夹…", "Choose Folder…")}
-              </Button>
-            </div>
             <FieldDescription>
-              {t(
-                "程序本身不带任何宝可梦图片。如果你电脑上有 PKHeX 的源码（GitHub 上的 kwsch/PKHeX），选它的根目录，这里就会显示和 PKHeX 一样的精灵图。",
-                "The app ships with no Pokémon images. If you have the PKHeX source code (kwsch/PKHeX on GitHub), choose its root folder to show the same sprites as PKHeX.",
-              )}
+              {settings?.spriteDir
+                ? t("已内置宝可梦、道具和精灵球图片，无需下载，离线也能显示。", "Pokémon, item and Poké Ball images are included and work offline. No download is needed.")
+                : t("图片资源缺失，请重新安装应用。", "Image resources are missing. Please reinstall the app.")}
             </FieldDescription>
           </Field>
           <FieldSeparator />

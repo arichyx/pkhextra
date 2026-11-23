@@ -12,7 +12,7 @@ The user runs the dev build every day, usually with an emulator open at the same
 - **Don't steal focus.** To look at the UI, capture only the app window: find the window number by pid, then `screencapture -x -o -l <window number>`. Don't activate the window or capture the whole screen.
 - **Tell the user before changing Rust, `tauri.conf.json`, `Cargo.toml` or the icon.** These restart the dev build, and unsaved edits are lost. Before that, take a window screenshot to confirm it is on the welcome page or the sidebar doesn't say there are unsaved changes.
 - **Don't reinstall the copy in `/Applications`** unless the user asks. Before installing, run `pgrep -fl "PKHeXtra.app"` to make sure it isn't running.
-- **Never bundle any Nintendo/Pokémon artwork.** Sprites are read in place from a kwsch/PKHeX source folder that the user picks in Settings. The app icon is original.
+- **Sprites ship with the app, as explicitly requested by the user.** Use the pinned `vendor/PKHeX` submodule; development reads its image folder and packaging copies it into `Contents/Resources/Sprites` with source notices and licenses. No runtime download or user-selected folder is required. The app icon is original.
 - **Chinese names of Pokémon, moves, abilities and items follow the Simplified Chinese version of 52poke (wiki.52poke.com).** See "Names and data".
 
 ## Layout

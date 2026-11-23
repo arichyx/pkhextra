@@ -14,6 +14,8 @@ DIST="$ROOT/dist"
 TAURI="$ROOT/app/src-tauri"
 TRIPLE="aarch64-apple-darwin"
 
+"$ROOT/packaging/prepare-sprites.sh"
+
 echo "==> 编译后台进程（C# / PKHeX.Core，单文件，自带运行时）"
 dotnet publish "$ROOT/sidecar/PKHeXtra.Sidecar.csproj" -c Release -r osx-arm64 --self-contained true \
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
@@ -31,6 +33,8 @@ echo "==> 整理到 dist/"
 BUILT="$TAURI/target/release/bundle/macos/$APP_NAME.app"
 rm -rf "$DIST/$APP_NAME.app"
 cp -R "$BUILT" "$DIST/$APP_NAME.app"
+echo "==> 内置 PKHeX 图片资源"
+"$ROOT/packaging/prepare-sprites.sh" "$DIST/$APP_NAME.app"
 codesign --force --deep --sign - "$DIST/$APP_NAME.app" >/dev/null 2>&1
 echo "    $DIST/$APP_NAME.app"
 

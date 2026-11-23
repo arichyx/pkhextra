@@ -21,6 +21,7 @@ build_sidecar() {
   echo "后台已编译：$out"
 }
 
+"$ROOT/packaging/prepare-sprites.sh"
 build_sidecar
 [[ "${1:-}" == "sidecar" ]] && exit 0
 
