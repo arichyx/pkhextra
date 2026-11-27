@@ -81,6 +81,22 @@ check: sprites
     cd app/src-tauri && cargo check && cargo test --lib
     dotnet build sidecar/PKHeXtra.Sidecar.csproj -o "$(mktemp -d)" -v q
 
+# Release: bump the version (Cargo.toml is the only place it lives), commit, tag. Pushing the tag publishes it (see .github/workflows/release.yml)
+release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    v="{{version}}"; v="${v#v}"
+    [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "!! Version must look like 1.2.3" >&2; exit 1; }
+    [[ "$(git branch --show-current)" == main ]] || { echo "!! Release from main" >&2; exit 1; }
+    [[ -z "$(git status --porcelain)" ]] || { echo "!! Commit or stash your changes first" >&2; exit 1; }
+    ! git rev-parse "v$v" >/dev/null 2>&1 || { echo "!! Tag v$v already exists" >&2; exit 1; }
+    sed -i '' -E "0,/^version = \".*\"/s//version = \"$v\"/" "{{tauri}}/Cargo.toml"
+    (cd "{{tauri}}" && cargo check -q)   # refreshes Cargo.lock
+    git add "{{tauri}}/Cargo.toml" "{{tauri}}/Cargo.lock"
+    git commit -q -m "Release v$v"
+    git tag -a "v$v" -m "PKHeXtra v$v"
+    echo "==> Tagged v$v. Publish it with:  git push origin main v$v"
+
 # Verify a Gen 3 hack's name table against the ROM (read-only)
 check-hack rom table="":
     python3 -I tools/hackmap/check.py "{{rom}}" {{table}}
