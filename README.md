@@ -1,68 +1,72 @@
 # PKHeXtra
 
-基于 PKHeX.Core 26.10.18（和 Windows 版 PKHeX.exe 同一个核心库）的 Mac 宝可梦存档编辑器，原来叫 PKHeX Mac。
+A Pokémon save editor for macOS, built on PKHeX.Core 26.10.18 (the same core library as the Windows PKHeX.exe). It focuses on Chinese fan translations and ROM hacks.
 
-## 结构
+## Structure
 ```
-app/            界面：Tauri 2 + React 19 + TypeScript + Tailwind v4 + shadcn/ui
-  src-tauri/    很薄的一层 Rust：拉起后台进程，转发请求，没保存时拦一下退出
-sidecar/        后台进程（C#）：一行一个 JSON 的请求/响应，所有存档逻辑都在这里
-  Core/         存档、汉化码表、改版 ROM、名字、DeSmuME 检测……
-  Resources/    白金汉化码表、改版名字对照表（编译进程序）
-tools/hackmap/  核对改版名字对照表的工具
-packaging/      生成程序图标、准备图片资源
-vendor/PKHeX/   上游 PKHeX 子模块（固定版本，提供图片）
+app/            UI: Tauri 2 + React 19 + TypeScript + Tailwind v4 + shadcn/ui
+  src-tauri/    A thin Rust layer: starts the backend process, forwards requests, blocks quitting with unsaved changes
+sidecar/        Backend process (C#): one JSON request/response per line; all save logic lives here
+  Core/         Saves, fan-translation character tables, ROM hacks, names, DeSmuME detection…
+  Resources/    Platinum fan-translation character table, ROM-hack name tables (compiled in)
+tools/hackmap/  Tools that check the ROM-hack name tables
+packaging/      Icon generation, sprite preparation
+vendor/PKHeX/   Upstream PKHeX submodule (pinned; provides the images)
+justfile        All commands: dev, build, install, check, …
 ```
-界面 → `invoke("rpc", {method, params})` → Rust → 后台进程的 stdin；响应从 stdout 回来，
-每条响应都带 `dirty`（有没有没保存的修改）。
+UI → `invoke("rpc", {method, params})` → Rust → the backend's stdin; responses come back on stdout.
+Every response carries `dirty` (whether there are unsaved changes).
 
-## 能做什么
-- 打开 DeSmuME 的 `.dsv`（会保留 DeSmuME 文件尾），以及 PKHeX 能识别的其它存档；也可以直接把文件拖进窗口
-- 队伍和盒子：拖动移动/交换（拖到箭头上换盒子）、新建、删除、复制粘贴、导入/导出 `.pk*`、撤销对某一只的修改
-- 编辑：种类、形态、昵称、等级/经验、性格、特性、持有物、性别、闪光、精灵球、亲密度、个体值/努力值、招式/PP 提升、初训家，一键养成
-- 背包：添加道具、改数量、放入全部道具、批量改数量、排序、清空
-- 训练家：名字、金钱、代币、BP、游戏时间
-- 合法性检查（中文或英文报告）
-- 界面可以切换简体中文 / English，宝可梦、招式、特性、道具的名字也跟着换
-- DeSmuME 正在玩这个存档时提醒；每次保存前自动备份原存档到 `~/Library/Application Support/PKHeXtra/Backups`
+## Features
+- Opens DeSmuME `.dsv` files (the DeSmuME footer is kept) and any other save PKHeX recognizes; you can also drag a file into the window
+- Party and boxes: drag to move/swap (drop on the arrows to change box), create, delete, copy/paste, import/export `.pk*`, undo changes to a single Pokémon
+- Editing: species, form, nickname, level/experience, nature, ability, held item, gender, shininess, ball, friendship, IVs/EVs, moves/PP Ups, original trainer, one-click perfect build
+- Bag: add items, change quantities, add every item, bulk quantity changes, sort, clear
+- Trainer: name, money, coins, BP, play time
+- Legality check (Chinese or English report)
+- The UI switches between Simplified Chinese and English, and so do the names of species, moves, abilities and items
+- Warns when DeSmuME is playing the save; every save first backs up the previous file to `~/Library/Application Support/PKHeXtra/Backups`
 
-## 宝可梦图片
-应用内置 PKHeX 的宝可梦、异色、道具和精灵球图片，安装后直接显示，不用下载或选择图片目录，离线也能使用。
+## Pokémon images
+The app bundles PKHeX's Pokémon, shiny, item and ball images. They show right after installation, with no download and no folder to pick, and work offline.
 
-图片来源为 `vendor/PKHeX` Git 子模块，版本由主仓库固定。开发版自动读取子模块里的
-`PKHeX.Drawing.PokeSprite/Resources/img`；打包时把整个图片目录复制到
-`PKHeXtra.app/Contents/Resources/Sprites`，同时保留来源说明和上游许可证。
+The images come from the `vendor/PKHeX` Git submodule, whose version is pinned by this repository. The dev build reads
+`PKHeX.Drawing.PokeSprite/Resources/img` from the submodule directly; when packaging, `bundle.resources` in `tauri.conf.json` puts the whole image folder into
+`PKHeXtra.app/Contents/Resources/Sprites`, together with the source notices and the upstream license.
 
-克隆时可以用 `git clone --recurse-submodules <本仓库地址>`。`dev.sh` 和 `build-app.sh`
-也会自动初始化尚未下载的子模块；只有开发和打包需要这一步，应用运行时不联网获取图片。
-更新图片时在子模块中切换到所需提交，并提交主仓库的子模块引用变更。
+Clone with `git clone --recurse-submodules <this repository's URL>`. `just dev` and `just build`
+also initialize the submodule if it hasn't been fetched; only development and packaging need this, and the app never fetches images at runtime.
+To update the images, check out the wanted commit inside the submodule and commit the changed submodule reference in this repository.
 
-## 汉化版说明
-- 《白金 简体中文版》：用 `sidecar/Resources/pt_zh_table.txt` 码表读写中文名字。这张码表来自中文修改器 pokesavplat 的 `data.dat`（表名 Pl）。
-- 《魂银中文版》等其它四代汉化版：码表不同，中文昵称会显示成乱码。不改昵称就不会动这些字节，其它修改不受影响。
-- 五代（黑2 等）：文字本来就是 Unicode，中文名字正常显示。
-- 三代改版（漆黑的魅影）：改版里的招式/特性/道具名字和编号跟官方不一样。`sidecar/Resources/hacks/漆黑的魅影.json` 按编号写死了每一条对应的官方名字（以神奇宝贝百科为准），搜索官方名字靠它。改了这个文件后用 ROM 核对一遍（只读，不改 ROM）：
+## Fan translations and ROM hacks
+- *Pokémon Platinum* Simplified Chinese: Chinese names are read and written with the `sidecar/Resources/pt_zh_table.txt` character table. The table comes from the Chinese editor pokesavplat's `data.dat` (table "Pl").
+- Other Gen 4 fan translations (such as HeartGold/SoulSilver Chinese): their tables differ, so Chinese nicknames show as garbage. Those bytes are left untouched unless you edit the nickname, so other edits are unaffected.
+- Gen 5 (Black 2 etc.): text is Unicode already, so Chinese names display normally.
+- Gen 3 hacks (漆黑的魅影, based on Emerald): the move/ability/item names and IDs differ from the official games. `sidecar/Resources/hacks/漆黑的魅影.json` hard-codes the official name for every ID (following 52poke), and search by official name relies on it. After editing the file, check it against the ROM (read-only; the ROM is never modified):
 
   ```sh
-  python3 -I tools/hackmap/check.py "<漆黑的魅影.gba>"
+  just check-hack "<漆黑的魅影.gba>"
   ```
 
-## 打包
-```sh
-./build-app.sh            # 生成 dist/PKHeXtra.app
-./build-app.sh --install  # 同时装到 /Applications，换掉改名前的 PKHeX Mac.app（开着时会拒绝）
-./packaging/make-icon.sh  # 改了图标（app/src/assets/app-icon.svg）后重新生成 app/src-tauri/icons，需要 Chrome
-```
-编译需要：`brew install dotnet`（SDK 11 可以编译 net10.0）、Rust、Node + pnpm。
-打包出来的 .app 什么都自带（后台是自带 .NET 运行时的单个可执行文件），别的 Mac 上不用装 dotnet；目前只打 Apple 芯片（arm64）版本。
+## Building
+Requirements: `brew install dotnet` (SDK 11 builds net10.0), Rust, Node + pnpm, [just](https://github.com/casey/just).
 
-## 开发
 ```sh
-./dev.sh          # 编译后台 + 打开开发版窗口
-./dev.sh sidecar  # 只重新编译后台（C#）
+just build      # package dist/PKHeXtra.dmg and dist/PKHeXtra.app
+just install    # build, then copy the app to /Applications (refuses while it is running)
+just icon       # regenerate app/src-tauri/icons after editing app/src/assets/app-icon.svg (needs Chrome)
 ```
-- 界面（app/src）改了马上生效；页面刷新后会接着显示后台里还开着的存档，没保存的修改不会丢。
-- 后台改了之后（`./dev.sh sidecar`），开发版窗口在没有没保存的修改时自动重新打开存档、换上新版，回到原来的位置。
-- Rust（app/src-tauri/src）改了开发版会自动重启，没保存的修改会丢。
-开发版里 `window.__pk` 能直接调用 store 里的操作；设置环境变量 `PKHEX_EVAL_FILE=<某个 .js>` 后，
-这个文件一改就会在页面里执行一次（只在 debug 构建里有）。
+The packaged .app is self-contained (the backend is a single executable with its own .NET runtime), so other Macs need no dotnet. Only Apple silicon (arm64) is built for now.
+The app is ad-hoc signed, not notarized: on another Mac, Gatekeeper may need a right-click → Open.
+
+## Development
+```sh
+just dev        # build the backend and open the dev window (Tauri's own dev experience)
+just sidecar    # rebuild only the backend (C#)
+just check      # type-check the frontend, cargo check, build the backend
+```
+- Changes under app/src take effect immediately; after a page reload the page keeps showing the save still open in the backend, so unsaved edits survive.
+- After a backend change (`just sidecar`), the dev window reopens the save with the new backend when there are no unsaved changes, and returns to where it was.
+- Changes under app/src-tauri/src restart the dev build automatically; unsaved edits are lost.
+In the dev build `window.__pk` exposes the store's actions; with the environment variable `PKHEX_EVAL_FILE=<some .js>` set,
+the page runs that file every time it changes (debug builds only).

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PKHeXtra (formerly PKHeX Mac) is a Pokémon save editor for macOS built on PKHeX.Core. It focuses on Chinese fan translations and ROM hacks.
+PKHeXtra is a Pokémon save editor for macOS built on PKHeX.Core. It focuses on Chinese fan translations and ROM hacks.
 The user runs the dev build every day, usually with an emulator open at the same time.
 **Talk to the user in Simplified Chinese.** The UI is bilingual (Simplified Chinese and English); see "Languages" below.
 
@@ -12,7 +12,7 @@ The user runs the dev build every day, usually with an emulator open at the same
 - **Don't steal focus.** To look at the UI, capture only the app window: find the window number by pid, then `screencapture -x -o -l <window number>`. Don't activate the window or capture the whole screen.
 - **Tell the user before changing Rust, `tauri.conf.json`, `Cargo.toml` or the icon.** These restart the dev build, and unsaved edits are lost. Before that, take a window screenshot to confirm it is on the welcome page or the sidebar doesn't say there are unsaved changes.
 - **Don't reinstall the copy in `/Applications`** unless the user asks. Before installing, run `pgrep -fl "PKHeXtra.app"` to make sure it isn't running.
-- **Sprites ship with the app, as explicitly requested by the user.** Use the pinned `vendor/PKHeX` submodule; development reads its image folder and packaging copies it into `Contents/Resources/Sprites` with source notices and licenses. No runtime download or user-selected folder is required. The app icon is original.
+- **Sprites ship with the app, as explicitly requested by the user.** Use the pinned `vendor/PKHeX` submodule; development reads its image folder and `bundle.resources` in `tauri.conf.json` puts it into `Contents/Resources/Sprites` together with source notices and licenses (`prepare-sprites.sh` only prepares the source files). No runtime download or user-selected folder is required. The app icon is original.
 - **Chinese names of Pokémon, moves, abilities and items follow the Simplified Chinese version of 52poke (wiki.52poke.com).** See "Names and data".
 
 ## Layout
@@ -52,15 +52,18 @@ Requests are one JSON object per line: `{"id":1,"method":"open","params":{...}}`
 ## Commands
 
 Building needs `brew install dotnet` (SDK 11 builds net10.0), Rust, and Node + pnpm.
-The packaged `.app` needs none of them: `build-app.sh` publishes the backend as one self-contained executable (with its own .NET runtime) inside the bundle. It is built for Apple silicon (arm64) only.
-The scripts set `DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` themselves. Running a net10 program on its own needs `DOTNET_ROLL_FORWARD=Major`.
+The packaged `.app` needs none of them: `just build` publishes the backend as one self-contained executable (with its own .NET runtime) inside the bundle. It is built for Apple silicon (arm64) only.
+The justfile sets `DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` itself. Running a net10 program on its own needs `DOTNET_ROLL_FORWARD=Major`.
 
 ```sh
-./dev.sh                    # build the backend and open the dev window (this is how the user keeps it running; log in dist/dev.log)
-./dev.sh sidecar            # rebuild only the backend into dist/dev-sidecar/<timestamp>/; the current link points at the newest
-./build-app.sh [--install]  # package dist/PKHeXtra.app; --install replaces the copy in /Applications
-./packaging/make-icon.sh    # run after editing app-icon.svg (needs Chrome)
-python3 -I tools/hackmap/check.py "<hack.gba>" [table.json]   # read-only, never modifies the ROM
+just dev        # build the backend and open the dev window (this is how the user keeps it running)
+just sidecar    # rebuild only the backend into dist/dev-sidecar/<timestamp>/; the current link points at the newest
+just build      # package dist/PKHeXtra.dmg and dist/PKHeXtra.app
+just install    # build, then replace the copy in /Applications
+just icon       # run after editing app-icon.svg (needs Chrome)
+just check      # tsc, cargo check, and a C# build into a temp folder
+just --list     # every recipe (the justfile is the only place commands live)
+just check-hack "<hack.gba>" [table.json]   # read-only, never modifies the ROM (runs tools/hackmap/check.py)
 ```
 
 Checks:
@@ -78,16 +81,17 @@ printf '{"id":1,"method":"listSaves","params":{}}\n' | HOME=<temp folder> DOTNET
 - The process is `app/src-tauri/target/debug/PKHeXtra`. Its backend is `dotnet .../dist/dev-sidecar/<timestamp>/pkhex-sidecar.dll`.
 - **Frontend** (`app/src`): hot-reloads immediately. After a page reload the page reattaches to the save still open in the backend, so unsaved edits survive.
   - A non-component module (`lib/*.ts`) triggers a full page reload. If at that moment another file still imports something that no longer exists, the page stays blank and later hot updates can't fix it. Change an export and its importers in one go. If the page is already blank, make a real edit to any `lib/` file to force a full reload.
-- **C#**: run `./dev.sh sidecar`.
+- **C#**: run `just sidecar`.
   - With a save open and no unsaved edits, the window switches to the new backend within about 4 seconds and returns to where it was.
   - On the welcome page it switches the next time the user opens a save.
   - With unsaved edits it doesn't switch until the user saves.
   - Check the backend process path with `ps` to confirm the switch.
-- **Rust / Tauri config / icon**: the dev build restarts completely; see "Hard rules". For changes that move the executable (such as renaming the Cargo package), stop `./dev.sh` first and start it again afterwards.
+- **Rust / Tauri config / icon**: the dev build restarts completely; see "Hard rules". For changes that move the executable (such as renaming the Cargo package), stop `just dev` first and start it again afterwards.
 - Debugging: in the dev build, `window.__pk` exposes the store and api. With `PKHEX_EVAL_FILE=<some .js>` set, the page runs that file every time it changes (debug builds only).
 
 ## Languages
 
+- **Everything in the repository is English** — code, comments, scripts, docs, commit messages. Chinese appears only in (a) the `t("中文", "English")` / `L.T("中文", "English")` strings, (b) data: name tables, the Platinum character table, fan-translation names, and (c) the `ROM 原版` backup folder name. Don't add Chinese anywhere else.
 - The UI language is `"zh"` or `"en"`. The backend is the source of truth: `settings.json` stores `language` once the user picks one in Settings; until then it follows the macOS preferred language (`AppleLanguages`, see `L.SystemLanguage`). `navigator.language` in the WebView is unreliable, so don't use it for this.
 - Every user-facing string is written inline in both languages:
   - frontend: `t("中文", "English")`; in components call `const t = useT()` so they re-render on switch.
@@ -139,6 +143,6 @@ printf '{"id":1,"method":"listSaves","params":{}}\n' | HOME=<temp folder> DOTNET
 ## Commits
 
 - Develop on `main`.
-- Commit messages are in Chinese: the first line says what changed, the body says why.
+- Commit messages are in English: the first line says what changed, the body says why.
 - Don't commit build output (`dist/`, `target/`, `bin/`, `obj/`, `app/src-tauri/binaries/`).
-- Do commit `app/src-tauri/icons/`: they are generated by `make-icon.sh` and not regenerated when packaging.
+- Do commit `app/src-tauri/icons/`: they are generated by `just icon` and not regenerated when packaging.
