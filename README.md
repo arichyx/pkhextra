@@ -69,7 +69,7 @@ Requirements: macOS 13 or later on Apple silicon (arm64). The app is ad-hoc sign
 You need `brew install dotnet` (SDK 11 builds the net10.0 backend), Rust, Node with pnpm, and [just](https://github.com/casey/just).
 
 ```sh
-git clone --recurse-submodules <this repository's URL>
+git clone --recurse-submodules https://github.com/arichyx/pkhextra.git
 cd pkhextra
 
 just build      # package dist/PKHeXtra.dmg and dist/PKHeXtra.app
