@@ -1,6 +1,6 @@
 [package]
 name = "PKHeXtra"   # The dev build isn't packaged, so the Dock and menu bar show the executable name directly; hence the correctly capitalized name
-version = "0.2.0"
+version = "0.2.1"
 description = "PKHeXtra — Pokémon save editor"
 edition = "2024"
 
