@@ -34,7 +34,7 @@ jobs:
       - uses: extractions/setup-just@v2
       - name: Check the tag matches Cargo.toml
         run: |
-          v=$(sed -nE '0,/^version = "(.*)"/s//\1/p' app/src-tauri/Cargo.toml)
+          v=$(grep -m1 '^version = ' app/src-tauri/Cargo.toml | cut -d'"' -f2)
           [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} does not match Cargo.toml version $v"; exit 1; }
       - run: just build
       - name: Publish the release

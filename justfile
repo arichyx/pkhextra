@@ -90,7 +90,7 @@ release version:
     [[ "$(git branch --show-current)" == main ]] || { echo "!! Release from main" >&2; exit 1; }
     [[ -z "$(git status --porcelain)" ]] || { echo "!! Commit or stash your changes first" >&2; exit 1; }
     ! git rev-parse "v$v" >/dev/null 2>&1 || { echo "!! Tag v$v already exists" >&2; exit 1; }
-    sed -i '' -E "0,/^version = \".*\"/s//version = \"$v\"/" "{{tauri}}/Cargo.toml"
+    perl -pi -e 'BEGIN { $v = shift } if (!$done && s/^version = ".*?"/version = "$v"/) { $done = 1 }' "$v" "{{tauri}}/Cargo.toml"
     (cd "{{tauri}}" && cargo check -q)   # refreshes Cargo.lock
     git add "{{tauri}}/Cargo.toml" "{{tauri}}/Cargo.lock"
     git commit -q -m "Release v$v"
