@@ -63,6 +63,7 @@ just build      # package dist/PKHeXtra.dmg and dist/PKHeXtra.app
 just install    # build, then replace the copy in /Applications
 just icon       # run after editing app-icon.svg (needs Chrome)
 just check      # tsc, cargo check, and a C# build into a temp folder
+just release 0.3.0  # bump the version (Cargo.toml is the only place it lives), commit, tag; then `git push origin main v0.3.0` makes GitHub Actions build and publish the release
 just --list     # every recipe (the justfile is the only place commands live)
 just check-hack "<hack.gba>" [table.json]   # read-only, never modifies the ROM (runs tools/hackmap/check.py)
 ```

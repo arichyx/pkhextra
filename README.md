@@ -60,9 +60,9 @@ Support for another emulator is one small file in `app/src-tauri/src/emulators/`
 
 ## Install
 
-There is no pre-built release yet, so build it from source (below). The result is a self-contained `PKHeXtra.dmg`: open it and drag the app to *Applications*. It needs no .NET, Node or Rust at run time.
+Download the latest `PKHeXtra_*_aarch64.dmg` from the [Releases page](https://github.com/arichyx/pkhextra/releases), open it and drag the app to *Applications*. It needs no .NET, Node or Rust at run time. You can also build it from source (below).
 
-Requirements: macOS 13 or later on Apple silicon (arm64). The app is ad-hoc signed and not notarized, so on another Mac you may need to right-click it and choose *Open* the first time.
+Requirements: macOS 13 or later on Apple silicon (arm64). The app is ad-hoc signed and not notarized, so the first time you may need to right-click it and choose *Open* (or run `xattr -cr /Applications/PKHeXtra.app`).
 
 ## Build from source
 
