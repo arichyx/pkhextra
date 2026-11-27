@@ -42,12 +42,12 @@ public sealed class Api
     public bool Dirty => _s?.Dirty ?? false;
 
     /// <summary>Slow operations that don't touch the save; run concurrently.</summary>
-    public static bool IsConcurrent(string method) => method is "ping" or "emulatorStatus" or "listSaves";
+    public static bool IsConcurrent(string method) => method is "ping" or "listSaves";
 
     public object? Dispatch(string method, JsonObject p) => method switch
     {
         "ping" => new { ok = true, core = typeof(SaveFile).Assembly.GetName().Version?.ToString() },
-        "listSaves" => ListSaves(),
+        "listSaves" => ListSaves(p["found"] as JsonArray ?? []),
         "settings" => SettingsDto(),
         "devStatus" => DevStatus(),
         "setSpriteRoot" => SetSpriteRoot(StrOrNull(p, "path")),
@@ -79,7 +79,7 @@ public sealed class Api
         "trainer" => Trainer(),
         "setTrainer" => SetTrainer(Str(p, "field"), p["value"]),
         "save" => Save(StrOrNull(p, "path"), Bool(p, "force")),
-        "emulatorStatus" => EmulatorStatusDto(),
+        "changedOnDisk" => ChangedOnDisk(),
         _ => throw new ApiError(L.T($"未知的请求：{method}", $"Unknown request: {method}")),
     };
 
@@ -131,17 +131,20 @@ public sealed class Api
 
     // ───────────── Save ─────────────
 
-    /// <summary>Save list for the home page: recently opened first, then saves from DeSmuME and mGBA (by modification time).</summary>
-    private object ListSaves()
+    /// <summary>
+    /// Save list for the home page: recently opened first, then the saves the frontend found by asking the emulators
+    /// (<paramref name="found"/>: [{path, emulator}], by modification time).
+    /// </summary>
+    private object ListSaves(JsonArray found)
     {
         var recent = _settings.RecentSnapshot().Where(File.Exists).ToList();
-        var emulator = Session.FindDeSmuMESaves().Select(p => (Path: p, Emulator: "DeSmuME"))
-            .Concat(Session.FindMGBASaves().Select(p => (Path: p, Emulator: "mGBA")))
-            .Where(x => !recent.Contains(x.Path))
+        var fromEmulators = found
+            .Select(x => (Path: x?["path"]?.GetValue<string>() ?? "", Emulator: x?["emulator"]?.GetValue<string>()))
+            .Where(x => File.Exists(x.Path) && !recent.Contains(x.Path))
             .DistinctBy(x => x.Path)
             .OrderByDescending(x => File.GetLastWriteTime(x.Path));
         return recent.Select(p => SaveItem(p, null, true))
-            .Concat(emulator.Select(x => SaveItem(x.Path, x.Emulator, false)))
+            .Concat(fromEmulators.Select(x => SaveItem(x.Path, x.Emulator, false)))
             .ToList();
     }
 
@@ -825,20 +828,6 @@ public sealed class Api
         return new { outdated = Path.TrimEndingDirectorySeparator(latest) != Path.TrimEndingDirectorySeparator(mine) };
     }
 
-    /// <summary>Before editing the ROM: it can't be edited while an emulator has this game open.</summary>
-    private static void NeedRomClosed(Session s, Gen3Hack h)
-    {
-        var rom = DeSmuMEMonitor.Check(h.Rom.FilePath, 300);
-        var sav = DeSmuMEMonitor.Check(s.FilePath, 300);
-        // After mGBA closes the game (Shutdown) it releases the save, but the ROM stays mapped in memory (txt in lsof),
-        // and CPU is near 0. So merely holding the ROM doesn't count; it must hold the ROM and be running
-        if (sav.IsPlayingThisSave || rom.Running && rom.HoldsThisSave && rom.Busy)
-        {
-            var emu = sav.IsPlayingThisSave ? sav.Name : rom.Name;
-            throw new ApiError(L.T($"{emu} 正开着这个游戏。先在模拟器里关闭游戏，再改 ROM。", $"{emu} is running this game. Close the game in the emulator before changing the ROM."));
-        }
-    }
-
     /// <summary>Gen 3 hacks: abilities changed in the ROM (compared with the original backup).</summary>
     private object RomEdits()
     {
@@ -873,7 +862,6 @@ public sealed class Api
     {
         var s = NeedEditable();
         var h = s.Hack ?? throw new ApiError(L.T("只有三代改版游戏才会改 ROM", "Only Gen 3 ROM hacks have ROM edits"));
-        NeedRomClosed(s, h);
         try { h.Rom.RevertAbility(species, slot, Session.BackupFolder); }
         catch (InvalidOperationException ex) { throw new ApiError(ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ApiError(L.T("改 ROM 失败：", "Could not change the ROM: ") + ex.Message); }
@@ -900,7 +888,6 @@ public sealed class Api
         var h = s.Hack ?? throw new ApiError(L.T("只有三代改版游戏才需要改 ROM", "Only Gen 3 ROM hacks need ROM edits"));
         if (s.IsEmpty(slot))
             throw new ApiError(L.T("这个位置是空的", "This slot is empty"));
-        NeedRomClosed(s, h);
         var pk = s.Get(slot);
         var sp = Gen3Hack.SpeciesOf(pk);
         string? backup = null;
@@ -1337,47 +1324,31 @@ public sealed class Api
         return Trainer();
     }
 
-    // ───────────── Save / Emulator ─────────────
+    // ───────────── Save ─────────────
 
+    /// <summary>
+    /// Saves. Without <paramref name="force"/>, asks for confirmation first if the file changed on disk since it was opened or last saved
+    /// (an emulator or sync tool wrote to it). Whether a known emulator is running the game is checked by the frontend.
+    /// </summary>
     private object Save(string? path, bool force)
     {
         var s = Need();
         var target = path ?? s.FilePath;
-        var emu = path is null ? DeSmuMEMonitor.Check(target) : EmulatorStatus.None;
-        if (emu.IsPlayingThisSave && !force)
-        {
-            return new
-            {
-                status = "confirm",
-                message = emu.Name == "mGBA"
-                    ? L.T("mGBA 正在用这个存档运行游戏。现在保存的话，游戏下次存档会把这次修改覆盖掉。请先在 mGBA 里关闭游戏（或退出 mGBA）再保存；改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。",
-                        "mGBA is running a game with this save. If you save now, the game's next save will overwrite these changes. Close the game in mGBA (or quit mGBA) first. When you reopen the game, continue from the in-game save, not a save state.")
-                    : L.T("DeSmuME 正在用这个存档运行游戏。现在保存的话，游戏下次存档会把这次修改覆盖掉。请先在 DeSmuME 里卸载 ROM（或退出模拟器）再保存。",
-                        "DeSmuME is running a game with this save. If you save now, the game's next save will overwrite these changes. Unload the ROM in DeSmuME (or quit the emulator) first."),
-            };
-        }
+        if (path is null && !force && s.ChangedOnDisk)
+            return new { status = "confirm", kind = "changed", message = ChangedMessage() };
         var backup = s.Save(target);
         _pristine = SaveUtil.GetSaveFile(target);
-        return new
-        {
-            status = "saved",
-            path = target,
-            backup,
-            reloadHint = emu.Running && emu.HoldsThisSave,
-        };
+        return new { status = "saved", path = target, backup };
     }
 
-    private object EmulatorStatusDto()
+    /// <summary>Whether the open save's file changed on disk since it was opened or last saved, with the text to show the user.</summary>
+    private object ChangedOnDisk()
     {
-        var path = _s?.FilePath;
-        var st = DeSmuMEMonitor.Check(path);
-        return new
-        {
-            name = st.Name,
-            running = st.Running,
-            holdsThisSave = st.HoldsThisSave,
-            busy = st.Busy,
-            playingThisSave = path is not null && st.IsPlayingThisSave,
-        };
+        var changed = Need().ChangedOnDisk;
+        return new { changed, message = changed ? ChangedMessage() : null };
     }
+
+    private static string ChangedMessage() => L.T(
+        "这个存档文件在你打开之后被改动过（可能是模拟器或同步软件写入的）。现在保存会覆盖那些改动，原来的文件会先备份。如果有模拟器开着这个游戏，请先在里面关闭游戏。",
+        "This save file changed on disk after you opened it (an emulator or a sync tool may have written to it). Saving now overwrites those changes; the current file is backed up first. If an emulator has this game open, close the game in it first.");
 }

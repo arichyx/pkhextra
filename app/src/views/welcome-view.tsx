@@ -7,6 +7,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BrandMark } from "@/components/brand";
 import { type SaveListItem, rpc } from "@/lib/api";
+import { findEmulatorSaves } from "@/lib/emulator";
 import { t, useLang, useT } from "@/lib/i18n";
 import { devUpdateBackend, fail, openSave, useApp } from "@/lib/store";
 
@@ -90,7 +91,9 @@ export function WelcomeView() {
     void (async () => {
       await devUpdateBackend(); // Dev build: switch to the new backend first
       try {
-        setSaves(await rpc<SaveListItem[]>("listSaves"));
+        // Saves the known emulators have used come from the Rust layer; the backend reads them and merges them with the recent ones.
+        const found = await findEmulatorSaves().catch(() => []);
+        setSaves(await rpc<SaveListItem[]>("listSaves", { found }));
       } catch (e) {
         fail(e);
         setSaves([]);
@@ -109,7 +112,7 @@ export function WelcomeView() {
           <BrandMark size={72} className="drop-shadow-[0_14px_30px_rgb(240_80_110/0.35)]" />
           <div className="flex flex-col gap-1">
             <h1 className="text-3xl font-semibold tracking-tight">PKHeXtra</h1>
-            <p className="text-muted-foreground">{t("宝可梦存档编辑器 · 支持 DeSmuME 和 mGBA · 基于 PKHeX.Core", "Pokémon save editor · Works with DeSmuME and mGBA · Built on PKHeX.Core")}</p>
+            <p className="text-muted-foreground">{t("宝可梦存档编辑器 · 基于 PKHeX.Core", "Pokémon save editor · Built on PKHeX.Core")}</p>
           </div>
         </header>
 
@@ -121,8 +124,8 @@ export function WelcomeView() {
         ) : saves.length === 0 ? (
           <div className="surface rounded-2xl px-5 py-8 text-center text-sm text-muted-foreground">
             {t(
-              "没找到存档（DeSmuME 的存档目录、mGBA 最近玩过的游戏里都没有）。可以用下面的按钮手动打开。",
-              "No saves found (none in DeSmuME's save folder or among mGBA's recent games). Use the button below to open one.",
+              "还没找到存档。用下面的按钮打开一个存档文件，或者把文件拖进窗口。",
+              "No saves found yet. Use the button below to open a save file, or drag one into the window.",
             )}
           </div>
         ) : (
@@ -130,7 +133,7 @@ export function WelcomeView() {
             {recent.length > 0 && <SaveSection title={t("最近打开", "Recent")} saves={recent} />}
             {found.length > 0 && (
               <SaveSection
-                title={t("模拟器里的存档", "Saves in Emulators")}
+                title={t("在这台 Mac 上找到的存档", "Found on this Mac")}
                 hint={t("DeSmuME 的存档目录 · mGBA 最近玩过的游戏", "DeSmuME's save folder · mGBA's recent games")}
                 saves={found}
               />

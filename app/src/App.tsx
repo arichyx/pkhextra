@@ -54,6 +54,7 @@ import {
   useApp,
   type View,
 } from "@/lib/store";
+import { emulatorAdvice } from "@/lib/emulator";
 import { t, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -139,18 +140,18 @@ function Sidebar() {
       </nav>
 
       <div className="mt-auto flex flex-col gap-1 p-3">
-        <div className="mb-1 flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] text-muted-foreground">
-          <MonitorPlayIcon className="size-3.5" />
-          {emulator?.playingThisSave ? (
-            <span className="text-warning">
-              {t(`${emulator.name ?? "模拟器"} 正在玩这个存档`, `${emulator.name ?? "An emulator"} is playing this save`)}
-            </span>
-          ) : emulator?.running ? (
-            <span>{t(`${emulator.name ?? "模拟器"} 开着，没在玩这个存档`, `${emulator.name ?? "An emulator"} is open, not playing this save`)}</span>
-          ) : (
-            <span>{t("模拟器没在运行", "No emulator running")}</span>
-          )}
-        </div>
+        {emulator?.running && (
+          <div className="mb-1 flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] text-muted-foreground">
+            <MonitorPlayIcon className="size-3.5" />
+            {emulator.playingThisSave ? (
+              <span className="text-warning">
+                {t(`${emulator.name ?? "模拟器"} 正在玩这个存档`, `${emulator.name ?? "An emulator"} is playing this save`)}
+              </span>
+            ) : (
+              <span>{t(`${emulator.name ?? "模拟器"} 开着，没在玩这个存档`, `${emulator.name ?? "An emulator"} is open, not playing this save`)}</span>
+            )}
+          </div>
+        )}
         <Button variant="ghost" size="sm" className="justify-start" onClick={() => useApp.setState({ settingsOpen: true })}>
           <SettingsIcon data-icon="inline-start" />
           {t("设置", "Settings")}
@@ -233,23 +234,12 @@ function EmulatorBanner() {
   const emulator = useApp((s) => s.emulator);
   const t = useT();
   if (!emulator?.playingThisSave) return null;
-  const mgba = emulator.name === "mGBA";
   return (
     <div className="px-6 pb-3">
       <Alert className="border-warning/30 bg-warning/8">
         <TriangleAlertIcon className="text-warning" />
         <AlertTitle>{t(`${emulator.name ?? "模拟器"} 正在运行这个存档`, `${emulator.name ?? "An emulator"} is running this save`)}</AlertTitle>
-        <AlertDescription>
-          {mgba
-            ? t(
-                "可以先改，但保存前请在 mGBA 里关闭游戏（或退出 mGBA），不然游戏下次存档会把修改覆盖掉。改完重新打开游戏时，从游戏里的存档继续，不要读即时存档。",
-                "You can edit now, but close the game in mGBA (or quit mGBA) before saving, or the game's next save will overwrite your changes. When you reopen the game, continue from the in-game save, not a save state.",
-              )
-            : t(
-                "可以先改，但保存前请在模拟器里 “文件 → 关闭 ROM”（或退出模拟器），不然游戏下次存档会把修改覆盖掉。",
-                "You can edit now, but choose File → Close ROM in the emulator (or quit it) before saving, or the game's next save will overwrite your changes.",
-              )}
-        </AlertDescription>
+        <AlertDescription>{emulatorAdvice(emulator)}</AlertDescription>
       </Alert>
     </div>
   );
@@ -336,7 +326,7 @@ function useGlobalEffects() {
     return () => un.forEach((p) => void p.then((f) => f()));
   }, []);
 
-  // Check DeSmuME every 4 seconds
+  // Check the emulators every 4 seconds
   useEffect(() => {
     if (!hasSave) return;
     const tick = () => {

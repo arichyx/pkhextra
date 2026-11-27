@@ -1,5 +1,8 @@
-//! A very thin layer: starts the C# backend process (pkhex-sidecar) and forwards the frontend's requests to it as JSON lines.
-//! All save logic lives on the C# side (PKHeX.Core).
+//! A thin layer: starts the C# backend process (pkhex-sidecar) and forwards the frontend's requests to it as JSON lines.
+//! All save logic lives on the C# side (PKHeX.Core). The one thing done here besides bridging is optional emulator
+//! support (see `emulators`), because that is host/OS work that needs nothing from PKHeX.
+
+mod emulators;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -134,6 +137,23 @@ async fn rpc(app: AppHandle, bridge: tauri::State<'_, Bridge>, method: String, p
     rx.await.map_err(|_| "The backend process did not respond".to_string())
 }
 
+/// Whether a known emulator is running a game with this save (see the `emulators` module).
+/// Samples CPU use for `sample_ms` (500 by default), so it runs off the async runtime's threads.
+#[tauri::command]
+async fn emulator_status(save_path: Option<String>, sample_ms: Option<u64>) -> Result<emulators::Status, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        emulators::check(save_path.as_deref().map(std::path::Path::new), std::time::Duration::from_millis(sample_ms.unwrap_or(500)))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Saves the known emulators have used, for the home page.
+#[tauri::command]
+async fn find_emulator_saves() -> Result<Vec<emulators::FoundSave>, String> {
+    tauri::async_runtime::spawn_blocking(emulators::find_saves).await.map_err(|e| e.to_string())
+}
+
 /// Lets the frontend display images in this folder (the sprite folder).
 #[tauri::command]
 fn allow_asset_dir(app: AppHandle, path: String) -> Result<(), String> {
@@ -188,6 +208,8 @@ pub fn run() {
         .manage(Bridge::default())
         .invoke_handler(tauri::generate_handler![
             rpc,
+            emulator_status,
+            find_emulator_saves,
             allow_asset_dir,
             force_quit,
             #[cfg(debug_assertions)]

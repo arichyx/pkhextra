@@ -15,6 +15,22 @@ public sealed class Session
 {
     public SaveFile Sav { get; private set; }
     public string FilePath { get; private set; }
+
+    /// <summary>Size and modification time of a file, to notice when someone else writes to it.</summary>
+    private readonly record struct FileStamp(long Length, DateTime LastWriteUtc)
+    {
+        public static FileStamp? Of(string path) =>
+            File.Exists(path) ? new FileStamp(new FileInfo(path).Length, File.GetLastWriteTimeUtc(path)) : null;
+    }
+
+    /// <summary>How the file looked when this session last read or wrote it.</summary>
+    private FileStamp? _stamp;
+
+    /// <summary>
+    /// Whether the file on disk differs from what this session last read or wrote: something else (an emulator, a sync tool) wrote to it.
+    /// Works whatever wrote to it, unlike the frontend's emulator detection, which only knows the emulators it was taught.
+    /// </summary>
+    public bool ChangedOnDisk => _stamp is { } was && FileStamp.Of(FilePath) is { } now && now != was;
     public bool Dirty { get; private set; }
 
     /// <summary>Reads/writes names with the Platinum fan-translation character table.</summary>
@@ -150,6 +166,7 @@ public sealed class Session
     {
         Sav = sav;
         FilePath = path;
+        _stamp = FileStamp.Of(path);
         Bag = sav.Inventory;
         GameInfo.FilteredSources = new FilteredGameDataSource(sav, GameInfo.Sources);
         DetectTextEncoding();
@@ -590,6 +607,7 @@ public sealed class Session
         File.Move(tmp, targetPath, overwrite: true);
 
         FilePath = targetPath;
+        _stamp = FileStamp.Of(targetPath);
         Dirty = false;
         DirtyChanged?.Invoke();
         return backup;
@@ -601,105 +619,6 @@ public sealed class Session
         {
             var game = Names.GameName(Sav.Version);
             return L.T($"{game} · 训练家 {TrainerName} · ID {Sav.DisplayTID:D5}", $"{game} · Trainer {TrainerName} · ID {Sav.DisplayTID:D5}");
-        }
-    }
-
-    // ───────────── DeSmuME save locations ─────────────
-
-    /// <summary>
-    /// Saves for the games mGBA played recently (the [mru] of ~/.config/mgba/qt.ini):
-    /// by default next to the ROM with the same name and a .sav extension; if a save folder is set (savegamePath in config.ini), they are there.
-    /// </summary>
-    public static List<string> FindMGBASaves()
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var result = new List<string>();
-        foreach (var dir in new[] { Path.Combine(home, ".config", "mgba"), Path.Combine(home, "Library", "Application Support", "mGBA") })
-        {
-            var qt = Path.Combine(dir, "qt.ini");
-            if (!File.Exists(qt))
-                continue;
-            try
-            {
-                var cfg = Path.Combine(dir, "config.ini");
-                var saveDir = File.Exists(cfg)
-                    ? File.ReadLines(cfg).Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("savegamePath=", StringComparison.Ordinal))?["savegamePath=".Length..]
-                    : null;
-                bool inMru = false;
-                foreach (var raw in File.ReadLines(qt))
-                {
-                    var line = raw.Trim();
-                    if (line.StartsWith('['))
-                    {
-                        inMru = line == "[mru]";
-                        continue;
-                    }
-                    int eq = line.IndexOf('=');
-                    if (!inMru || eq < 0)
-                        continue;
-                    var rom = DecodeQtIni(line[(eq + 1)..]);
-                    var name = Path.GetFileNameWithoutExtension(rom) + ".sav";
-                    var sav = string.IsNullOrWhiteSpace(saveDir)
-                        ? Path.Combine(Path.GetDirectoryName(rom) ?? "", name)
-                        : Path.Combine(saveDir, name);
-                    if (File.Exists(sav))
-                        result.Add(sav);
-                }
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-        return result.Distinct().ToList();
-    }
-
-    /// <summary>Qt's ini writes non-ASCII characters as \xHHHH (one UTF-16 unit) and quotes values containing spaces etc.</summary>
-    private static string DecodeQtIni(string value)
-    {
-        var v = value.Trim();
-        if (v.Length >= 2 && v[0] == '"' && v[^1] == '"')
-            v = v[1..^1];
-        var sb = new System.Text.StringBuilder(v.Length);
-        for (int i = 0; i < v.Length; i++)
-        {
-            if (v[i] != '\\' || i + 1 >= v.Length)
-            {
-                sb.Append(v[i]);
-                continue;
-            }
-            char n = v[++i];
-            if (n == 'x')
-            {
-                int code = 0, digits = 0;
-                while (i + 1 < v.Length && digits < 4 && Uri.IsHexDigit(v[i + 1]))
-                {
-                    code = code * 16 + Convert.ToInt32(v[++i].ToString(), 16);
-                    digits++;
-                }
-                sb.Append((char)code);
-            }
-            else
-            {
-                sb.Append(n switch { 'n' => '\n', 't' => '\t', 'r' => '\r', _ => n });
-            }
-        }
-        return sb.ToString();
-    }
-
-    public static List<string> FindDeSmuMESaves()
-    {
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "Library", "Application Support", "DeSmuME");
-        if (!Directory.Exists(root))
-            return [];
-        try
-        {
-            return Directory.EnumerateFiles(root, "*.dsv", SearchOption.AllDirectories)
-                .OrderByDescending(File.GetLastWriteTime)
-                .ToList();
-        }
-        catch
-        {
-            return [];
         }
     }
 }

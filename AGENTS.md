@@ -24,15 +24,16 @@ app/                Tauri 2 + React 19 + TypeScript + Vite + Tailwind v4 + shadc
   src/lib/i18n.ts   UI language, t("中文", "English")
   src/views/        welcome, Pokémon editor, boxes, bag, trainer, dialogs
   src/assets/app-icon.svg  the only icon source file
-  src-tauri/        thin Rust layer: starts the backend, forwards JSON lines, blocks quitting with unsaved changes
+  src/lib/emulator.ts  asks the Rust layer about emulators and words the advice (the UI text lives here)
+  src-tauri/        Rust layer: starts the backend, forwards JSON lines, blocks quitting with unsaved changes
+    src/emulators/  optional emulator support (see "Saves and emulators"): mod.rs (trait, registry, detection), desmume.rs, mgba.rs
 sidecar/            C# backend process (net10.0); every .cs under it is compiled in
   Program.cs        stdin/stdout loop: reads a request line, runs it, writes a response line
   Api.cs            Dispatch lists every request method; turns PKHeX objects into JSON for the UI
   Sprites.cs        settings.json and the user's sprite folder
   Core/             save logic on top of PKHeX.Core:
-    Session.cs          open/save, automatic backups, finding DeSmuME and mGBA saves
+    Session.cs          open/save, automatic backups, detecting that the file changed on disk
     PkmEdit.cs          field edits on one Pokémon (Gen 3–5 PID-linked nature/gender/ability/shiny, suggested moves)
-    DeSmuMEMonitor.cs   whether an emulator is currently playing this save
     Gen3Rom.cs          reads Gen 3 ROM hacks (moves, abilities, items, species data, text encoding)
     Gen3Hack.cs         Pokémon in Gen 3 ROM-hack saves
     HackMap.cs          hack ID → official name tables (Resources/hacks/*.json)
@@ -123,7 +124,11 @@ printf '{"id":1,"method":"listSaves","params":{}}\n' | HOME=<temp folder> DOTNET
 - **mGBA**: recent games are in the `[mru]` section of `~/.config/mgba/qt.ini`; non-ASCII characters are written as `\xHHHH`.
   - The save sits next to the ROM: a `.sav` with the same name.
   - After a game is shut down, mGBA still maps the `.gba`, so that alone doesn't mean it is being played.
-- Saving while an emulator is playing that save gets overwritten by the emulator, so block it or warn. The logic is in `DeSmuMEMonitor.cs`.
+- **The editor is emulator-independent.** Any save file opens and saves; emulator support is only a convenience (finding saves for the home page, warning before a save that a running game would overwrite). Never word the UI or docs as if a particular emulator were required.
+- Saving while an emulator is playing that save gets overwritten by the emulator, so warn. Two layers:
+  - **Emulator detection is in the Rust layer** (`app/src-tauri/src/emulators/`), because it is host/OS work that needs nothing from PKHeX: process names and CPU use via `sysinfo`, and which processes have the file open via libproc's `proc_listpidspath` (the kernel matches the file itself, so path aliases and Unicode forms don't matter). It is a heuristic. The frontend (`lib/emulator.ts`) asks before saving and before editing a ROM, and shows the dialog; the backend is not involved.
+  - `Session.ChangedOnDisk` (C#) is the emulator-independent net: the file's size and modification time are recorded on open and after each save, and a save asks for confirmation if they differ. It stays in C# because it needs the session's own record of what it read and wrote.
+- **Adding an emulator**: add a file in `app/src-tauri/src/emulators/` with a unit struct implementing `Emulator` (name, how to recognize its process, whether it releases the save file when the game closes, where its saves live, how to close the game in it, texts in both languages) and list it in `all()`. Nothing else needs to change.
 - **Gen 3 ROM hacks** (e.g. 漆黑的魅影, based on Emerald): data is read from the `.gba` with the same name next to the save.
   - A Pokémon stores only which ability slot it uses. Giving it an ability its species doesn't have means changing that species' second ability in the ROM. The original ROM is backed up first to `Backups/ROM 原版/` (folder name kept in Chinese on purpose: it already exists on disk); listing and reverting ROM edits compare against that backup.
   - When PKHeX writes species added by the hack, it lowers the party count (it treats them as species 0). `Session` restores the count via reflection.

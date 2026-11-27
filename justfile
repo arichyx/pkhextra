@@ -75,10 +75,10 @@ sprites:
 icon:
     packaging/make-icon.sh
 
-# Type-check the frontend, check the Rust layer, build the backend into a temp folder
+# Type-check the frontend, check and test the Rust layer, build the backend into a temp folder
 check: sprites
     cd app && pnpm exec tsc --noEmit
-    cd app/src-tauri && cargo check
+    cd app/src-tauri && cargo check && cargo test --lib
     dotnet build sidecar/PKHeXtra.Sidecar.csproj -o "$(mktemp -d)" -v q
 
 # Verify a Gen 3 hack's name table against the ROM (read-only)

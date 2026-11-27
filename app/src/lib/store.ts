@@ -18,6 +18,7 @@ import {
   sameSlot,
   setDirtyListener,
 } from "./api";
+import { emulatorConfirmMessage, emulatorStatus, ensureRomClosed } from "./emulator";
 import { type Lang, applyLang, getLang, t } from "./i18n";
 
 export type View = "pokemon" | "bag" | "trainer";
@@ -33,8 +34,8 @@ interface AppState {
   selected: Slot | null;
   detail: Detail | EmptyDetail | null;
   emulator: EmulatorStatus | null;
-  /** A save waiting for the user's confirmation (an emulator is using this save) */
-  saveConfirm: { message: string; path?: string; thenQuit?: boolean } | null;
+  /** A save waiting for the user's confirmation (an emulator is using this save, or the file changed on disk) */
+  saveConfirm: { kind: "emulator" | "changed"; message: string; path?: string; thenQuit?: boolean } | null;
   quitPrompt: boolean;
   settingsOpen: boolean;
   /** The ROM edit history dialog */
@@ -198,15 +199,23 @@ export function closeSave() {
 /** Saves. Returns true if it was really written to the file. */
 export async function save(opts: { path?: string; force?: boolean; thenQuit?: boolean } = {}): Promise<boolean> {
   try {
+    // A game an emulator is running with this save would overwrite it later. If detection fails, saving goes ahead.
+    const emu = opts.path ? null : await emulatorStatus(get().info?.path).catch(() => null);
+    if (emu?.playingThisSave && !opts.force) {
+      const changed = await rpc<{ changed: boolean; message: string | null }>("changedOnDisk").catch(() => null);
+      const message = [emulatorConfirmMessage(emu), changed?.changed ? changed.message : null].filter(Boolean).join(" ");
+      set({ saveConfirm: { kind: "emulator", message, path: opts.path, thenQuit: opts.thenQuit } });
+      return false;
+    }
     const r = await rpc<SaveResult>("save", { path: opts.path ?? null, force: !!opts.force });
     if (r.status === "confirm") {
-      set({ saveConfirm: { message: r.message, path: opts.path, thenQuit: opts.thenQuit } });
+      set({ saveConfirm: { kind: r.kind, message: r.message, path: opts.path, thenQuit: opts.thenQuit } });
       return false;
     }
     const name = r.path.split("/").pop();
     toast.success(opts.path ? t(`已另存为 ${name}`, `Saved as ${name}`) : t("已保存", "Saved"), {
-      description: r.reloadHint
-        ? t("DeSmuME 还开着这个存档：回模拟器重新载入 ROM 就能看到修改。", "DeSmuME still has this save open: reload the ROM in the emulator to see the changes.")
+      description: emu?.running && emu.holdsThisSave
+        ? t(`${emu.name ?? "模拟器"} 还开着这个存档：回模拟器重新载入 ROM 就能看到修改。`, `${emu.name ?? "The emulator"} still has this save open: reload the ROM in the emulator to see the changes.`)
         : r.backup
           ? t("原来的存档已经备份好了。", "The previous save has been backed up.")
           : undefined,
@@ -289,9 +298,16 @@ export async function edit(field: string, value?: unknown, index?: number) {
   }
 }
 
+/** A ROM can't be edited while an emulator has the game open. */
+async function ensureRomClosedForOpenSave() {
+  const { info } = get();
+  if (info) await ensureRomClosed(info.path, info.rom?.path);
+}
+
 /** Gen 3 hacks: change this species' second ability in the ROM, then make this Pokémon use the second ability. */
 export async function patchRomAbility(slot: Slot, ability: number) {
   try {
+    await ensureRomClosedForOpenSave();
     const r = await rpc<{ detail: Detail; backup?: string }>("patchRomAbility", { slot, ability });
     if (sameSlot(get().selected, slot)) applyDetail(r.detail);
     await refreshStorage();
@@ -308,6 +324,7 @@ export async function patchRomAbility(slot: Slot, ability: number) {
 /** Reverts a ROM ability edit. Returns whether it succeeded. */
 export async function revertRomEdit(e: RomEdit): Promise<boolean> {
   try {
+    await ensureRomClosedForOpenSave();
     const r = await rpc<{ fixedCount: number }>("revertRomEdit", { species: e.species, slot: e.slot });
     await refreshStorage();
     await refreshDetail();
@@ -475,13 +492,14 @@ export async function devUpdateBackend(): Promise<boolean> {
 
 export async function pollEmulator() {
   try {
-    const emulator = await rpc<EmulatorStatus>("emulatorStatus");
+    const emulator = await emulatorStatus(get().info?.path);
     const prev = get().emulator;
     if (
       !prev ||
       prev.running !== emulator.running ||
       prev.playingThisSave !== emulator.playingThisSave ||
-      prev.holdsThisSave !== emulator.holdsThisSave
+      prev.holdsThisSave !== emulator.holdsThisSave ||
+      prev.name !== emulator.name
     )
       set({ emulator });
   } catch {

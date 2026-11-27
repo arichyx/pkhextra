@@ -251,16 +251,32 @@ export interface Trainer {
 }
 
 export type SaveResult =
-  | { status: "confirm"; message: string }
-  | { status: "saved"; path: string; backup?: string; reloadHint: boolean };
+  | { status: "confirm"; kind: "changed"; message: string }
+  | { status: "saved"; path: string; backup?: string };
+
+/** A text in both UI languages (the Rust layer doesn't know the UI language). */
+export interface BiText {
+  zh: string;
+  en: string;
+}
+
+/** A save an emulator has used (from the Rust layer). */
+export interface FoundSave {
+  path: string;
+  emulator: string;
+}
 
 export interface EmulatorStatus {
-  /** DeSmuME or mGBA */
+  /** Name of the emulator, e.g. DeSmuME or mGBA */
   name?: string;
   running: boolean;
   holdsThisSave: boolean;
   busy: boolean;
   playingThisSave: boolean;
+  /** How to close the game in this emulator, as a clause that fits "…, but {closeGame} before saving" */
+  closeGame?: BiText;
+  /** Extra advice for when the game is reopened */
+  afterReopen?: BiText;
 }
 
 // ───────── Calls ─────────

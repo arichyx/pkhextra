@@ -21,7 +21,7 @@ import { rpc, type RomEdit } from "@/lib/api";
 import { type Lang, useLang, useT } from "@/lib/i18n";
 import { deletePokemon, fail, patchRomAbility, revertRomEdit, save, setKeepBackups, setLanguage, useApp } from "@/lib/store";
 
-/** Confirms before saving while DeSmuME is running a game with this save. */
+/** Confirms before saving while an emulator is running a game with this save, or when the file changed on disk. */
 export function SaveConfirmDialog() {
   const ask = useApp((s) => s.saveConfirm);
   const t = useT();
@@ -30,7 +30,9 @@ export function SaveConfirmDialog() {
     <AlertDialog open={!!ask} onOpenChange={(o) => !o && close()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("游戏正在运行这个存档", "A game is running this save")}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {ask?.kind === "changed" ? t("存档文件已被改动", "The save file has changed") : t("游戏正在运行这个存档", "A game is running this save")}
+          </AlertDialogTitle>
           <AlertDialogDescription>{ask?.message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
