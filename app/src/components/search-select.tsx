@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export interface SearchOption {
   v: number;
   t: string;
-  /** 别名（比如官方译名），也能搜到 */
+  /** Alias (e.g. the official translation); search finds it too */
   a?: string | null;
 }
 
@@ -24,14 +24,14 @@ interface Props<T extends SearchOption> {
   disabled?: boolean;
   className?: string;
   id?: string;
-  /** 下拉宽度 */
+  /** Width of the dropdown */
   width?: number;
 }
 
-/** 搜索时不分大小写、全角半角（“糖果L”能搜到“糖果Ｌ”）。 */
+/** Search ignores case and full-/half-width ("糖果L" finds "糖果Ｌ"). */
 const fold = (s: string) => s.normalize("NFKC").toLowerCase();
 
-/** 可搜索的下拉框（种类、招式、道具这种几百项的列表）。按包含关系过滤，中文好用。 */
+/** Searchable dropdown (lists with hundreds of entries: species, moves, items). Filters by containment, which works well for Chinese. */
 export function SearchSelect<T extends SearchOption>({
   options,
   value,
@@ -55,7 +55,7 @@ export function SearchSelect<T extends SearchOption>({
     if (!o) setQuery("");
   };
   const q = fold(query.trim());
-  /** 是靠别名搜到的：把别名显示出来，不然看不懂为什么搜到它 */
+  /** Matched through the alias: show the alias, otherwise it's unclear why this entry matched */
   const byAlias = (o: T) => !!o.a && q !== "" && !fold(o.t).includes(q) && fold(o.a).includes(q);
   const current = useMemo(() => options.find((o) => o.v === value), [options, value]);
 

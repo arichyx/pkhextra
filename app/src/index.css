@@ -113,7 +113,7 @@
     user-select: none;
     cursor: default;
   }
-  /* 细颗粒噪点，给大面积的暗色一点质感 */
+  /* Fine grain noise, giving the large dark areas some texture */
   body::after {
     content: "";
     position: fixed;
@@ -140,7 +140,7 @@
   input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 }
 
-/* 玻璃质感的面板：上沿一道高光 + 很淡的渐变 */
+/* Glass-like panel: a highlight along the top edge + a very faint gradient */
 @utility surface {
   background: linear-gradient(180deg, oklch(1 0 0 / 0.05), oklch(1 0 0 / 0.018) 40%, oklch(1 0 0 / 0.012));
   box-shadow:

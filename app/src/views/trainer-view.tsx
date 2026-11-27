@@ -28,7 +28,7 @@ export function TrainerView() {
       }
     } catch (e) {
       fail(e);
-      setTr({ ...tr }); // 让输入框恢复原值
+      setTr({ ...tr }); // Restore the input to its original value
     }
   };
 

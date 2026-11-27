@@ -3,13 +3,13 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 三代改版 ROM 里每个种类、招式、特性、道具对应的官方名字（中文和英文）。
-/// 中文界面显示 ROM 里的名字（官方译名作为别名，搜索也能搜到）；
-/// 英文界面显示官方英文名，改版自创、没有官方对应的才显示 ROM 里的中文名（中文名作为别名）。
+/// The official names (Chinese and English) of every species, move, ability and item in a Gen 3 hack ROM.
+/// The Chinese UI shows the ROM's own names (the official translations act as aliases, so search finds them too);
+/// the English UI shows the official English names, and only hack-original entries with no official counterpart show the ROM's Chinese name (the Chinese name acts as an alias).
 /// </summary>
 public sealed class HackNames
 {
-    /// <summary>Rom：ROM 里的名字；Zh/En：官方名字，没有官方对应就是 null。</summary>
+    /// <summary>Rom: the name in the ROM; Zh/En: the official names, null if there is no official counterpart.</summary>
     public readonly record struct Entry(string Rom, string? Zh, string? En);
 
     private readonly Gen3Rom _rom;
@@ -18,21 +18,21 @@ public sealed class HackNames
     public HackNames(Gen3Rom rom)
     {
         _rom = rom;
-        // 先查这个改版的对照表（Resources/hacks，按编号写死、用数据核对过）；表里没有或名字对不上的才按下面的规则猜
+        // First check this hack's table (Resources/hacks, hard-coded by ID and checked against data); only if the table has no entry or the name doesn't match, guess by the rules below
         var map = HackMap.For(rom);
 
-        // 种类：按种族值和属性认出来的官方种类。认出的是其他形态（例如 白色酋雷姆）时，英文名带上形态，免得和原形态重名
+        // Species: the official species recognized by base stats and types. When it is another form (e.g. White Kyurem), the English name includes the form to avoid clashing with the base form
         foreach (var (id, name) in rom.AllSpecies())
         {
             var (n, form) = rom.National(id);
             _species[id] = n > 0 ? new(name, Names.Zh.specieslist[n], WithForm(Names.En, n, form)) : new(name, null, null);
         }
 
-        // 招式：
-        // 1. 对照表优先（空字符串是改版自创）
-        // 2. 民间译名表（属性要对得上）。有的民间译名正好是另一个招式的官方译名，比如改版的“报复”是以牙还牙
-        // 3. 名字本来就是官方译名的，就是那个招式
-        // 4. 原版编号只有效果和属性都还是原版的时候才借原版的名字（改版把有些编号换成了别的招式）
+        // Moves:
+        // 1. The table takes priority (an empty string means hack-original)
+        // 2. The fan-translation table (types must match). Some fan names are exactly another move's official name, e.g. the hack's "报复" is Payback
+        // 3. A name that is already an official translation refers to that move
+        // 4. A vanilla ID borrows the vanilla name only when both its effect and type are still vanilla (the hack replaced some IDs with other moves)
         foreach (var (id, name, type) in rom.AllMoves())
         {
             var mapped = map?.Move(id, name);
@@ -57,7 +57,7 @@ public sealed class HackNames
                 : new(name, string.IsNullOrEmpty(mapped) ? null : mapped, null);
         }
 
-        // 道具：原版编号没改过的是三代的道具（三代自己的编号）；改版加的四、五代道具，对照表里是现代的官方译名
+        // Items: vanilla IDs left unchanged are Gen 3 items (Gen 3's own IDs); Gen 4/5 items added by the hack use modern official names in the table
         var zh3 = Names.Items3(false);
         var en3 = Names.Items3(true);
         foreach (var (id, name) in rom.AllItems())
@@ -85,7 +85,7 @@ public sealed class HackNames
     public string? AbilityAlias(int id) => Alias(_abilities, id);
     public string? ItemAlias(int id) => Alias(_items, id);
 
-    /// <summary>所有道具的显示名（按编号，排序用）。</summary>
+    /// <summary>Display names of all items (by ID, for sorting).</summary>
     public string[] ItemArray() => [.. Enumerable.Range(0, _rom.ItemCount).Select(Item)];
 
     private static string WithForm(GameStrings strings, ushort species, byte form)
@@ -105,7 +105,7 @@ public sealed class HackNames
         : L.En && Usable(e.En) ? e.En!
         : e.Rom;
 
-    /// <summary>搜索用的另一个名字：中文界面是官方译名，英文界面是 ROM 里的中文名。和显示的名字一样就没有。</summary>
+    /// <summary>The alternate name for search: the official name in the Chinese UI, the ROM's Chinese name in the English UI. None if it equals the displayed name.</summary>
     private static string? Alias(Dictionary<int, Entry> d, int id)
     {
         if (!d.TryGetValue(id, out var e))

@@ -5,14 +5,14 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 《口袋妖怪白金 简体中文版》汉化码表。
-/// 四代汉化版把汉字塞进了原本韩文字符的编码区，PKHeX 按官方码表解码会显示成韩文乱码。
-/// 码表取自你电脑上的中文修改器（pokesavplat 的 data.dat，表名 “Pl”）。
+/// Character table of the Simplified Chinese fan translation of Pokémon Platinum.
+/// The Gen 4 fan translation squeezed Chinese characters into the code range originally used for Korean; PKHeX decodes with the official table and shows Korean garbage.
+/// The table comes from a Chinese save editor (pokesavplat's data.dat, table "Pl").
 /// </summary>
 public static class Gen4ChineseCodec
 {
     private const ushort Terminator = 0xFFFF;
-    private const ushort HackRangeStart = 0x0400; // 官方码表里这一段是韩文
+    private const ushort HackRangeStart = 0x0400; // In the official table this range is Korean
     private static readonly Dictionary<ushort, string> CodeToText = [];
     private static readonly Dictionary<char, ushort> CharToCode = [];
     private static readonly ushort HackRangeEnd;
@@ -20,7 +20,7 @@ public static class Gen4ChineseCodec
     static Gen4ChineseCodec()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("PKHeXtra.pt_zh_table.txt")
-            ?? throw new InvalidOperationException("缺少汉化码表资源");
+            ?? throw new InvalidOperationException("Missing fan-translation character table resource");
         using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } line)
         {
@@ -39,7 +39,7 @@ public static class Gen4ChineseCodec
         }
     }
 
-    /// <summary>这段文字是否用了汉化编码（含有码表里的汉字区编码）。</summary>
+    /// <summary>Whether this text uses the fan-translation encoding (contains codes from the table's Chinese range).</summary>
     public static bool UsesHackCodes(ReadOnlySpan<byte> data)
     {
         for (int i = 0; i + 1 < data.Length; i += 2)
@@ -67,7 +67,7 @@ public static class Gen4ChineseCodec
                 sb.Append(s);
                 continue;
             }
-            // 码表里没有的字符，退回官方码表
+            // Characters not in the table fall back to the official table
             BinaryPrimitives.WriteUInt16LittleEndian(one, c);
             BinaryPrimitives.WriteUInt16LittleEndian(one[2..], Terminator);
             sb.Append(StringConverter4.GetString(one));
@@ -75,7 +75,7 @@ public static class Gen4ChineseCodec
         return sb.ToString();
     }
 
-    /// <summary>把文字按汉化码表写进 data。不认识的字返回 false 并给出原因。</summary>
+    /// <summary>Writes the text into data using the fan-translation table. Returns false with a reason for a character it doesn't know.</summary>
     public static bool TrySetString(Span<byte> data, string value, int maxLength, int language, out string error)
     {
         var codes = new List<ushort>();
@@ -84,7 +84,7 @@ public static class Gen4ChineseCodec
         {
             if (!rune.IsBmp)
             {
-                error = $"“{rune}” 不在白金汉化版的字库里";
+                error = L.T($"“{rune}” 不在白金汉化版的字库里", $"“{rune}” is not in the Platinum fan translation's font");
                 return false;
             }
             var ch = (char)rune.Value;
@@ -93,7 +93,7 @@ public static class Gen4ChineseCodec
                 codes.Add(code);
                 continue;
             }
-            // 官方码表里有的（假名、字母、符号）
+            // In the official table (kana, letters, symbols)
             tmp.Fill(0xFF);
             StringConverter4.SetString(tmp, ch.ToString(), 1, language, StringConverterOption.None);
             var std = BinaryPrimitives.ReadUInt16LittleEndian(tmp);
@@ -102,17 +102,17 @@ public static class Gen4ChineseCodec
                 codes.Add(std);
                 continue;
             }
-            error = $"“{ch}” 不在白金汉化版的字库里";
+            error = L.T($"“{ch}” 不在白金汉化版的字库里", $"“{ch}” is not in the Platinum fan translation's font");
             return false;
         }
         if (codes.Count > maxLength)
         {
-            error = $"太长了（最多 {maxLength} 个字）";
+            error = L.T($"太长了（最多 {maxLength} 个字）", $"Too long (at most {maxLength} characters)");
             return false;
         }
         if ((codes.Count + 1) * 2 > data.Length)
         {
-            error = "太长了";
+            error = L.T("太长了", "Too long");
             return false;
         }
         for (int i = 0; i < codes.Count; i++)
@@ -129,7 +129,7 @@ public static class Gen4ChineseCodec
     {
         if (CharToCode.TryGetValue(ch, out code))
             return true;
-        // 半角 ↔ 全角 都试一下
+        // Try both half-width and full-width forms
         if (ch is >= '!' and <= '~' && CharToCode.TryGetValue((char)(ch + 0xFEE0), out code))
             return true;
         if (ch is >= '！' and <= '～' && CharToCode.TryGetValue((char)(ch - 0xFEE0), out code))

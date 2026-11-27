@@ -5,14 +5,14 @@ using System.Threading.Channels;
 using PKHeXtra.Core;
 using PKHeXtra.Sidecar;
 
-// 协议：每行一个 JSON。
-//   请求 {"id": 1, "method": "open", "params": {...}}
-//   响应 {"id": 1, "result": ..., "dirty": false} 或 {"id": 1, "error": {"message": "..."}}
-// 修改存档的请求按顺序逐个执行；查询模拟器状态这类慢操作并发执行，不挡住编辑。
+// Protocol: one JSON object per line.
+//   request  {"id": 1, "method": "open", "params": {...}}
+//   response {"id": 1, "result": ..., "dirty": false} or {"id": 1, "error": {"message": "..."}}
+// Requests that modify the save run one at a time; slow queries such as emulator status run concurrently so they don't block editing.
 
 var utf8 = new UTF8Encoding(false);
 var stdout = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true };
-Console.SetOut(Console.Error); // 防止任何库的输出混进协议
+Console.SetOut(Console.Error); // keep any library's output out of the protocol
 var stdin = new StreamReader(Console.OpenStandardInput(), utf8);
 
 Names.Init();

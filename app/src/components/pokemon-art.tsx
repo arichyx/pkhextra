@@ -11,16 +11,16 @@ interface Props {
   sprite?: string;
   shiny?: boolean;
   egg?: boolean;
-  /** 方块边长（px） */
+  /** Side length of the square (px) */
   size: number;
   className?: string;
-  /** 不画底色方块，只画图/字（用在大卡片里） */
+  /** Don't draw the background square, only the image/text (used in large cards) */
   bare?: boolean;
 }
 
 /**
- * 宝可梦头像。优先显示内置的 PKHeX 精灵图，
- * 否则显示一个按属性配色的“字标”（种类名的第一个字）。
+ * Pokémon avatar. Prefers the bundled PKHeX sprite,
+ * otherwise shows a "letter mark" colored by type (the first character of the species name).
  */
 export function PokemonArt({ name, types, sprite, shiny, egg, size, className, bare }: Props) {
   const [broken, setBroken] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function PokemonArt({ name, types, sprite, shiny, egg, size, className, b
       }}
     >
       {!bare && (
-        // 一圈淡淡的同心圆当底纹
+        // A faint set of concentric circles as the texture
         <div
           className="pointer-events-none absolute inset-0 -z-10 opacity-50"
           style={{

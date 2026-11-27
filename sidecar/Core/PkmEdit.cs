@@ -3,9 +3,9 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 修改宝可梦的常用操作。
-/// 三~五代的性格/性别/特性/闪光都由 PID 决定，改其中一个必须重算 PID 并保住其他几项，
-/// PKHeX 自带的 SetPIDNature 会把闪光弄掉，所以这里自己算。
+/// Common operations for editing a Pokémon.
+/// In Gen 3–5, nature/gender/ability/shininess are all determined by the PID; changing one means recomputing the PID while keeping the rest,
+/// and PKHeX's own SetPIDNature loses shininess, so this does its own calculation.
 /// </summary>
 public static class PkmEdit
 {
@@ -69,16 +69,16 @@ public static class PkmEdit
         ApplyPidTraits(pk, pk.Nature, pk.Gender, index, pk.IsShiny, keepCustomAbility: false);
     }
 
-    /// <summary>四代起存档里直接存特性编号，可以改成任何特性（三代只存“第几个特性”，改不了）。</summary>
+    /// <summary>From Gen 4 the save stores the ability ID directly, so any ability can be set (Gen 3 stores only the ability slot, which can't be changed freely).</summary>
     public static bool CanSetAnyAbility(PKM pk) => pk.Format >= 4;
 
-    /// <summary>这个特性是不是这个种类本来就有的。</summary>
+    /// <summary>Whether this ability is one the species natively has.</summary>
     public static bool IsSpeciesAbility(PKM pk, int ability) =>
         pk.PersonalInfo is IPersonalAbility12 pa && pa.GetIndexOfAbility(ability) >= 0;
 
     /// <summary>
-    /// 直接指定特性编号。是本种类的特性就按正常方式设置（PID 跟着对上），
-    /// 不是的话直接写进去（不合法，进化后游戏会按种类重新分配）。
+    /// Sets the ability ID directly. If the species has it, set it the normal way (the PID follows);
+    /// otherwise write it as is (not legal; the game reassigns by species after evolution).
     /// </summary>
     public static void SetAbilityId(PKM pk, int ability)
     {
@@ -99,9 +99,9 @@ public static class PkmEdit
     }
 
     /// <summary>
-    /// 重新随机一个 PID，满足指定的性格、性别、特性栏位和是否闪光。
-    /// genderRatio 不传就用 PKHeX 的种类数据（改版游戏要传 ROM 里的）。
-    /// keepCustomAbility：原来是改过的特性（不是本种类的）就保留它。
+    /// Rerolls the PID to satisfy the given nature, gender, ability slot and shininess.
+    /// If genderRatio is omitted, PKHeX's species data is used (pass the ROM's value for hack games).
+    /// keepCustomAbility: keep the original ability if it was customized (not the species').
     /// </summary>
     public static void ApplyPidTraits(PKM pk, Nature nature, byte gender, int abilityIndex, bool shiny,
         byte? genderRatio = null, bool keepCustomAbility = true)
@@ -145,7 +145,7 @@ public static class PkmEdit
                 continue;
             if (natureFromPid && candidate % 25 != (uint)nature)
                 continue;
-            // 三、四代：PID 最低位决定特性栏；五代：第 16 位
+            // Gen 3/4: the lowest PID bit decides the ability slot; Gen 5: bit 16
             uint bit = pk.Format == 5 ? (candidate >> 16) & 1 : candidate & 1;
             if (abilityIndex != 2 && bit != abilityBit)
                 continue;
@@ -177,7 +177,7 @@ public static class PkmEdit
     public static bool IsDualGender(PKM pk) => pk.PersonalInfo.Gender is not
         (PersonalInfo.RatioMagicGenderless or PersonalInfo.RatioMagicFemale or PersonalInfo.RatioMagicMale);
 
-    /// <summary>换种类：保持等级，修正性别/特性/形态，没起昵称的话名字跟着变。</summary>
+    /// <summary>Change species: keep the level, fix gender/ability/form, and rename if there is no nickname.</summary>
     public static void ChangeSpecies(PKM pk, ushort species, Session session)
     {
         var level = pk.CurrentLevel;
@@ -221,7 +221,7 @@ public static class PkmEdit
         pk.EV_HP = pk.EV_ATK = pk.EV_DEF = pk.EV_SPA = pk.EV_SPD = pk.EV_SPE = 0;
     }
 
-    // 显示顺序 HP 攻击 防御 特攻 特防 速度
+    // Display order: HP Atk Def SpA SpD Spe
     public static int GetIV(PKM pk, int i) => i switch
     {
         0 => pk.IV_HP, 1 => pk.IV_ATK, 2 => pk.IV_DEF, 3 => pk.IV_SPA, 4 => pk.IV_SPD, _ => pk.IV_SPE,
@@ -263,7 +263,7 @@ public static class PkmEdit
         0 => p.HP, 1 => p.ATK, 2 => p.DEF, 3 => p.SPA, 4 => p.SPD, _ => p.SPE,
     };
 
-    /// <summary>算出来的能力值（显示顺序）。PKHeX 内部顺序是 HP 攻 防 速 特攻 特防。</summary>
+    /// <summary>Computed stats (display order). PKHeX's internal order is HP Atk Def Spe SpA SpD.</summary>
     public static int[] GetStats(PKM pk)
     {
         var s = pk.GetStats(pk.PersonalInfo);

@@ -7,7 +7,7 @@ using PKHeXtra.Core;
 
 namespace PKHeXtra.Sidecar;
 
-/// <summary>给用户看的错误（中文）。</summary>
+/// <summary>An error shown to the user (the message is already in the UI language, see L).</summary>
 public sealed class ApiError(string message) : Exception(message);
 
 public static class Json
@@ -24,14 +24,14 @@ public static class Json
 public sealed class Api
 {
     private Session? _s;
-    private SaveFile? _pristine; // 最近一次打开/保存时的样子，用于“撤销修改”
+    private SaveFile? _pristine; // How the save looked when last opened/saved, for "revert changes"
     private PKM? _clipboard;
     private readonly Settings _settings = Settings.Load();
     private SpriteLocator _sprites;
 
     public Api()
     {
-        // 用户没选过语言就跟系统走（不记进设置，系统语言改了也跟着变）
+        // With no language chosen by the user, follow the system (not stored in settings, so a system language change is picked up)
         Names.SetLanguage(_settings.Language ?? L.SystemLanguage());
         _sprites = new SpriteLocator(SpriteLocator.ResolveDefault() ?? SpriteLocator.Resolve(_settings.SpriteRoot));
         Session.KeepBackups = _settings.KeepBackups;
@@ -41,7 +41,7 @@ public sealed class Api
 
     public bool Dirty => _s?.Dirty ?? false;
 
-    /// <summary>不碰存档的慢操作，并发执行。</summary>
+    /// <summary>Slow operations that don't touch the save; run concurrently.</summary>
     public static bool IsConcurrent(string method) => method is "ping" or "emulatorStatus" or "listSaves";
 
     public object? Dispatch(string method, JsonObject p) => method switch
@@ -83,7 +83,7 @@ public sealed class Api
         _ => throw new ApiError(L.T($"未知的请求：{method}", $"Unknown request: {method}")),
     };
 
-    // ───────────── 参数解析 ─────────────
+    // ───────────── Parameter parsing ─────────────
 
     private Session Need() => _s ?? throw new ApiError(L.T("还没有打开存档", "No save file is open"));
 
@@ -129,9 +129,9 @@ public sealed class Api
 
     private static object SlotDto(SlotRef s) => new { party = s.IsParty, box = s.Box, index = s.Index };
 
-    // ───────────── 存档 ─────────────
+    // ───────────── Save ─────────────
 
-    /// <summary>首页的存档列表：最近打开的在前，然后是 DeSmuME、mGBA 里的存档（按修改时间）。</summary>
+    /// <summary>Save list for the home page: recently opened first, then saves from DeSmuME and mGBA (by modification time).</summary>
     private object ListSaves()
     {
         var recent = _settings.RecentSnapshot().Where(File.Exists).ToList();
@@ -163,7 +163,7 @@ public sealed class Api
         }
         catch
         {
-            // 列表里显示不出详情就算了
+            // If the details can't be shown in the list, skip it
         }
         return new
         {
@@ -184,10 +184,10 @@ public sealed class Api
         spriteDir = _sprites.Root,
         backupFolder = Session.BackupFolder,
         keepBackups = _settings.KeepBackups,
-        language = L.Code, // 实际在用的语言，界面以它为准
+        language = L.Code, // The language actually in use; the UI follows it
     };
 
-    /// <summary>切换界面语言（"zh" 或 "en"）。界面随后会重新拉所有数据。</summary>
+    /// <summary>Switch the UI language ("zh" or "en"). The UI then refetches all data.</summary>
     private object SetLanguage(string language)
     {
         _settings.Language = language == "en" ? "en" : "zh";
@@ -224,11 +224,11 @@ public sealed class Api
         _s = session;
         _pristine = SaveUtil.GetSaveFile(path);
         _settings.AddRecent(path);
-        try { _settings.Save(); } catch { /* 记不住最近文件也没关系 */ }
+        try { _settings.Save(); } catch { /* Not being able to remember recent files doesn't matter */ }
         return Info();
     }
 
-    /// <summary>三代存档：找对应的 ROM（手动选过的 → 同名 .gba → 同目录唯一的 .gba）。</summary>
+    /// <summary>Gen 3 saves: find the matching ROM (picked by hand → same-name .gba → the only .gba in the same folder).</summary>
     private void AttachRom(Session session, string? explicitPath)
     {
         if (session.Sav is not SAV3)
@@ -313,7 +313,7 @@ public sealed class Api
         {
             var rom = h.Rom;
             var names = h.Labels;
-            // t 是显示的名字，a 是另一个名字（中文界面：官方译名；英文界面：ROM 里的中文名），搜索时两个都能搜到
+            // t is the displayed name, a is the other name (Chinese UI: the official translation; English UI: the ROM's Chinese name); search matches both
             return new
             {
                 species = rom.AllSpecies().Select(x => new { v = x.Id, t = names.Species(x.Id), a = names.SpeciesAlias(x.Id) }),
@@ -344,12 +344,12 @@ public sealed class Api
 
     private static string None => L.T("(无)", "(none)");
 
-    /// <summary>格子的位置说明，例如“队伍 1”“盒子 3 · 第 5 格”。</summary>
+    /// <summary>Description of a slot's position, e.g. "Party 1" or "Box 3 · Slot 5".</summary>
     private static string LocationText(Session s, SlotRef slot) => slot.IsParty
         ? L.T($"队伍 {slot.Index + 1}", $"Party {slot.Index + 1}")
         : L.T($"{s.BoxName(slot.Box)} · 第 {slot.Index + 1} 格", $"{s.BoxName(slot.Box)} · Slot {slot.Index + 1}");
 
-    // ───────────── 队伍 / 盒子 ─────────────
+    // ───────────── Party / Boxes ─────────────
 
     private object Storage(int box)
     {
@@ -382,7 +382,7 @@ public sealed class Api
             return new { slot = SlotDto(slot), empty = true };
         if (s.Hack is { } h)
             return HackSummary(slot, pk, h);
-        if (pk.Species == 0) // 改版游戏新加的种类，还没有 ROM 认不出来
+        if (pk.Species == 0) // A species added by the hack, and there is no ROM yet to recognize it
         {
             return new
             {
@@ -550,7 +550,7 @@ public sealed class Api
         };
     }
 
-    // ───────────── 三代改版（数据来自 ROM） ─────────────
+    // ───────────── Gen 3 hacks (data from the ROM) ─────────────
 
     private object HackSummary(SlotRef slot, PKM pk, Gen3Hack h)
     {
@@ -644,7 +644,7 @@ public sealed class Api
             abilityName = names.Ability(h.AbilityId(pk)),
             abilityId = h.AbilityId(pk),
             abilityFree = true,
-            abilityRom = true, // 换成本种类没有的特性要改 ROM
+            abilityRom = true, // Switching to an ability the species doesn't have means editing the ROM
             abilityCustom = false,
             heldItem = pk.HeldItem,
             heldItemName = pk.HeldItem == 0 ? null : names.Item(pk.HeldItem),
@@ -813,7 +813,7 @@ public sealed class Api
         }
     }
 
-    /// <summary>开发时：dev.sh 编译了新版后台（current 链接指向了别的目录），这个进程就过期了。</summary>
+    /// <summary>Dev only: the backend is stale once `just sidecar` builds a new one (the current link points elsewhere).</summary>
     private static object DevStatus()
     {
         var env = Environment.GetEnvironmentVariable("PKHEX_SIDECAR");
@@ -825,13 +825,13 @@ public sealed class Api
         return new { outdated = Path.TrimEndingDirectorySeparator(latest) != Path.TrimEndingDirectorySeparator(mine) };
     }
 
-    /// <summary>改 ROM 前：模拟器开着这个游戏就不能改。</summary>
+    /// <summary>Before editing the ROM: it can't be edited while an emulator has this game open.</summary>
     private static void NeedRomClosed(Session s, Gen3Hack h)
     {
         var rom = DeSmuMEMonitor.Check(h.Rom.FilePath, 300);
         var sav = DeSmuMEMonitor.Check(s.FilePath, 300);
-        // mGBA 关掉游戏（Shutdown）后会放开存档，但 ROM 还映射在内存里（lsof 里是 txt），
-        // 这时 CPU 接近 0。所以光“拿着 ROM”不算，要拿着 ROM 并且在跑才算
+        // After mGBA closes the game (Shutdown) it releases the save, but the ROM stays mapped in memory (txt in lsof),
+        // and CPU is near 0. So merely holding the ROM doesn't count; it must hold the ROM and be running
         if (sav.IsPlayingThisSave || rom.Running && rom.HoldsThisSave && rom.Busy)
         {
             var emu = sav.IsPlayingThisSave ? sav.Name : rom.Name;
@@ -839,7 +839,7 @@ public sealed class Api
         }
     }
 
-    /// <summary>三代改版：ROM 里改过的特性（和原版备份比）。</summary>
+    /// <summary>Gen 3 hacks: abilities changed in the ROM (compared with the original backup).</summary>
     private object RomEdits()
     {
         var s = Need();
@@ -859,15 +859,15 @@ public sealed class Api
                 slot = e.Slot,
                 fromName = e.From == 0 ? L.T("（没有）", "(none)") : h.Labels.Ability(e.From),
                 toName = e.To == 0 ? L.T("（没有）", "(none)") : h.Labels.Ability(e.To),
-                // 存档里正在用这个特性的
+                // The ones the save is currently using
                 inUse = mons.Count(pk => Gen3Hack.SpeciesOf(pk) == e.Species && h.AbilityIndex(pk) == e.Slot - 1),
             }),
         };
     }
 
     /// <summary>
-    /// 撤回一个 ROM 特性修改。第二特性撤回后这个种类如果只剩一个特性，
-    /// 存档里用第二特性的要改回第一特性（不然游戏里会变成没有特性），需要保存存档。
+    /// Reverts a ROM ability edit. If the species is left with only one ability after reverting the second,
+    /// saves using the second ability must go back to the first (otherwise the game shows no ability); the save needs saving.
     /// </summary>
     private object RevertRomEdit(int species, int slot)
     {
@@ -893,7 +893,7 @@ public sealed class Api
         return new { fixedCount };
     }
 
-    /// <summary>三代改版：把 ROM 里这个种类的第二特性改成 ability，再让这只用第二特性。</summary>
+    /// <summary>Gen 3 hacks: change this species' second ability in the ROM to ability, then make this Pokémon use the second ability.</summary>
     private object PatchRomAbility(SlotRef slot, int ability)
     {
         var s = NeedEditable();
@@ -923,7 +923,7 @@ public sealed class Api
         return new { detail = DetailOf(slot, pk), backup };
     }
 
-    // ───────────── 编辑 ─────────────
+    // ───────────── Editing ─────────────
 
     private object Edit(SlotRef slot, string field, JsonNode? value, int index)
     {
@@ -1048,7 +1048,7 @@ public sealed class Api
             case "healPP":
                 pk.HealPP();
                 break;
-            case "perfect": // 一键：6V、满级、PP 提升全满、亲密度拉满
+            case "perfect": // One click: perfect IVs, max level, full PP Ups, max friendship
                 PkmEdit.MaxIVs(pk);
                 pk.CurrentLevel = 100;
                 pk.SetMaximumPPUps();
@@ -1175,7 +1175,7 @@ public sealed class Api
         return Place(s, slot, pk);
     }
 
-    // ───────────── 背包 ─────────────
+    // ───────────── Bag ─────────────
 
     private object Bag() => Need().Bag.Pouches.Select(PouchDto).ToList();
 
@@ -1245,7 +1245,7 @@ public sealed class Api
         return new { pouch = PouchDto(pouch), warning = (string?)null };
     }
 
-    // ───────────── 训练家 ─────────────
+    // ───────────── Trainer ─────────────
 
     private object Trainer()
     {
@@ -1337,7 +1337,7 @@ public sealed class Api
         return Trainer();
     }
 
-    // ───────────── 保存 / 模拟器 ─────────────
+    // ───────────── Save / Emulator ─────────────
 
     private object Save(string? path, bool force)
     {

@@ -4,27 +4,27 @@ using System.Text.RegularExpressions;
 
 namespace PKHeXtra.Core;
 
-/// <param name="Running">模拟器进程在不在</param>
-/// <param name="HoldsThisSave">模拟器打开着这个存档文件（DeSmuME 卸载 ROM 后也不释放，所以对它单看这个不够）</param>
-/// <param name="Busy">模拟器正在跑游戏（实时 CPU 占用高）</param>
-/// <param name="FilesKnown">能不能查到它打开的文件</param>
-/// <param name="Name">DeSmuME 或 mGBA</param>
+/// <param name="Running">Whether the emulator process is running</param>
+/// <param name="HoldsThisSave">The emulator has this save file open (DeSmuME doesn't release it after unloading the ROM, so this alone isn't enough)</param>
+/// <param name="Busy">The emulator is running a game (high live CPU usage)</param>
+/// <param name="FilesKnown">Whether its open files can be queried</param>
+/// <param name="Name">DeSmuME or mGBA</param>
 public sealed record EmulatorStatus(bool Running, bool HoldsThisSave, bool Busy, bool FilesKnown, string Name = "DeSmuME")
 {
     public static readonly EmulatorStatus None = new(false, false, false, true);
 
-    /// <summary>游戏正在用这个存档运行，这时保存会被模拟器覆盖。</summary>
+    /// <summary>A game is running with this save; saving now would be overwritten by the emulator.</summary>
     public bool IsPlayingThisSave => Running && (IsMGBA
-        ? HoldsThisSave || (!FilesKnown && Busy)   // mGBA 关掉游戏就会放开存档文件
+        ? HoldsThisSave || (!FilesKnown && Busy)   // mGBA releases the save file once the game is closed
         : Busy && (HoldsThisSave || !FilesKnown));
 
     private bool IsMGBA => Name == "mGBA";
 }
 
-/// <summary>判断模拟器（DeSmuME / mGBA）是不是正在用某个存档跑游戏。</summary>
+/// <summary>Decides whether an emulator (DeSmuME / mGBA) is running a game with a given save.</summary>
 public static class DeSmuMEMonitor
 {
-    /// <summary>超过一个核心的 10% 就算“在跑游戏”。DS 模拟实际要高得多，暂停/卸载时接近 0。</summary>
+    /// <summary>More than 10% of one core counts as "running a game". DS emulation uses far more; when paused or unloaded it is near 0.</summary>
     private const double BusyThreshold = 0.10;
 
     public static EmulatorStatus Check(string? savePath, int sampleMs = 500)
@@ -45,7 +45,7 @@ public static class DeSmuMEMonitor
         if (procs.Count == 0)
             return EmulatorStatus.None;
 
-        // 开着好几个模拟器时，优先看拿着这个存档的那个；都没拿就按扩展名猜
+        // With several emulators open, prefer the one holding this save; if none holds it, guess by extension
         var groups = procs.GroupBy(x => x.Name).ToList();
         var openByName = groups.ToDictionary(g => g.Key, g => GetOpenFiles(g.Select(x => x.P.Id)));
         bool Holds(string name) => savePath is not null && openByName[name] is { } open && open.Any(f => SamePath(f, savePath));
@@ -90,11 +90,11 @@ public static class DeSmuMEMonitor
         }
         catch
         {
-            return true; // 测不出来就当它在跑，宁可多提醒一次
+            return true; // If it can't be measured, assume it is running; better to warn once too often
         }
     }
 
-    /// <summary>用 lsof 查进程打开的文件。失败返回 null。</summary>
+    /// <summary>Uses lsof to list the files a process has open. Returns null on failure.</summary>
     private static List<string>? GetOpenFiles(IEnumerable<int> pids)
     {
         try
@@ -106,7 +106,7 @@ public static class DeSmuMEMonitor
                 UseShellExecute = false,
                 StandardOutputEncoding = Encoding.UTF8,
             };
-            // 不设 UTF-8 的话，从 Finder 启动时 lsof 会把中文文件名转义成 \xe5\x8f…
+            // Without UTF-8, lsof escapes Chinese file names to \xe5\x8f… when launched from Finder
             psi.Environment["LC_ALL"] = "en_US.UTF-8";
             using var lsof = Process.Start(psi);
             if (lsof is null)
@@ -132,7 +132,7 @@ public static class DeSmuMEMonitor
     {
         if (!s.Contains("\\x"))
             return s;
-        // 万一还是被转义了，按 UTF-8 字节还原
+        // In case it was escaped anyway, restore from the UTF-8 bytes
         var bytes = new List<byte>();
         for (int i = 0; i < s.Length; i++)
         {

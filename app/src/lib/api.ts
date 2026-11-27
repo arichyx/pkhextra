@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getLang } from "./i18n";
 
-// ───────── 后台进程（C# / PKHeX.Core）返回的数据 ─────────
+// ───────── Data returned by the backend process (C# / PKHeX.Core) ─────────
 
 export type Slot = { party: boolean; box: number; index: number };
 
@@ -12,9 +12,9 @@ export interface SaveListItem {
   game?: string;
   trainer?: string;
   time?: string;
-  /** 在哪个模拟器里找到的（最近打开的没有） */
+  /** Which emulator it was found in (none for recently opened) */
   emulator?: string;
-  /** 最近在这里打开过 */
+  /** Opened here recently */
   recent?: boolean;
 }
 
@@ -22,21 +22,21 @@ export interface AppSettings {
   spriteRoot?: string;
   spriteDir?: string;
   backupFolder: string;
-  /** 每个存档保留最近几份备份 */
+  /** How many recent backups to keep per save */
   keepBackups: number;
-  /** 界面语言；还没选过是 null */
+  /** UI language; null until one is chosen */
   language?: "zh" | "en" | null;
 }
 
-/** 三代改版：ROM 里改过的一个特性 */
+/** Gen 3 hacks: an ability changed in the ROM */
 export interface RomEdit {
   species: number;
   speciesName: string;
-  /** 第几个特性（1 或 2） */
+  /** Which ability slot (1 or 2) */
   slot: number;
   fromName: string;
   toName: string;
-  /** 存档里正在用这个特性的数量 */
+  /** How many Pokémon in the save currently use this ability */
   inUse: number;
 }
 
@@ -47,11 +47,11 @@ export interface SaveInfo {
   baseGame: string;
   generation: number;
   trainer: string;
-  /** 三代改版：数据来自这个 ROM */
+  /** Gen 3 hacks: the data comes from this ROM */
   rom?: { name: string; path: string };
-  /** 三代改版但还没有 ROM，不能改宝可梦 */
+  /** Gen 3 hack with no ROM yet; Pokémon can't be edited */
   needsRom: boolean;
-  /** 能不能做合法性检查（改版游戏不能） */
+  /** Whether a legality check is possible (not for hack games) */
   legality: boolean;
   tid: number;
   sid: number;
@@ -70,7 +70,7 @@ export interface SaveInfo {
 export interface Opt {
   v: number;
   t: string;
-  /** 另一个名字（改版用民间译名时，这里是官方译名），搜索时也能搜到 */
+  /** Another name (when a hack uses a fan translation, this is the official translation); search finds it too */
   a?: string | null;
 }
 export interface MoveOpt extends Opt {
@@ -91,7 +91,7 @@ export interface Lists {
   balls: BallOpt[];
   natures: NatureOpt[];
   types: string[];
-  /** 四代起可以改成任意特性 */
+  /** From Gen 4 any ability can be set */
   abilities: Opt[];
 }
 
@@ -165,11 +165,11 @@ export interface Detail {
   abilities: Ability[];
   abilityName?: string;
   abilityId: number;
-  /** 能改成任意特性（四代起） */
+  /** Can be changed to any ability (from Gen 4) */
   abilityFree: boolean;
-  /** 三代改版：换成本种类没有的特性要改 ROM */
+  /** Gen 3 hacks: switching to an ability the species doesn't have means editing the ROM */
   abilityRom?: boolean;
-  /** 现在的特性不是这个种类本来的 */
+  /** The current ability isn't one the species natively has */
   abilityCustom: boolean;
   heldItem: number;
   heldItemName?: string;
@@ -199,7 +199,7 @@ export interface Detail {
   pid: string;
   met: string;
   metLevel: number;
-  /** 改版游戏不检查，是 undefined */
+  /** Undefined for hack games (not checked) */
   legal?: boolean | null;
   notes: string[];
   canDelete: boolean;
@@ -210,7 +210,7 @@ export interface EmptyDetail {
   slot: Slot;
   empty: true;
   boxName?: string;
-  /** 这里其实有宝可梦，但要 ROM 才认得出来 */
+  /** There is a Pokémon here, but the ROM is needed to recognize it */
   needsRom?: boolean;
 }
 
@@ -255,7 +255,7 @@ export type SaveResult =
   | { status: "saved"; path: string; backup?: string; reloadHint: boolean };
 
 export interface EmulatorStatus {
-  /** DeSmuME 或 mGBA */
+  /** DeSmuME or mGBA */
   name?: string;
   running: boolean;
   holdsThisSave: boolean;
@@ -263,7 +263,7 @@ export interface EmulatorStatus {
   playingThisSave: boolean;
 }
 
-// ───────── 调用 ─────────
+// ───────── Calls ─────────
 
 export class RpcError extends Error {}
 
@@ -290,18 +290,18 @@ export async function rpc<T = unknown>(method: string, params: Record<string, un
   return r.result as T;
 }
 
-/** Rust 那层的几句错误是中文写死的（改 Rust 要重启程序），英文界面在这里翻一下。 */
+/** The few Rust-layer errors are written in English (changing Rust restarts the app); the Chinese UI translates them here. */
 function translateBridgeError(msg: string): string {
-  if (getLang() !== "en") return msg;
+  if (getLang() !== "zh") return msg;
   const known: [string, string][] = [
-    ["后台进程意外退出了", "The backend process exited unexpectedly"],
-    ["后台进程没有回应", "The backend process did not respond"],
-    ["后台进程启动失败：", "Could not start the backend process: "],
-    ["找不到后台进程：", "Backend process not found: "],
-    ["发不出请求：", "Could not send the request: "],
-    ["找不到程序目录", "Could not find the program folder"],
+    ["The backend process exited unexpectedly", "后台进程意外退出了"],
+    ["The backend process did not respond", "后台进程没有回应"],
+    ["Failed to start the backend process: ", "后台进程启动失败："],
+    ["Cannot find the backend process: ", "找不到后台进程："],
+    ["Failed to send the request: ", "发不出请求："],
+    ["Cannot find the program folder", "找不到程序目录"],
   ];
-  for (const [zh, en] of known) if (msg.startsWith(zh)) return en + msg.slice(zh.length);
+  for (const [en, zh] of known) if (msg.startsWith(en)) return zh + msg.slice(en.length);
   return msg;
 }
 

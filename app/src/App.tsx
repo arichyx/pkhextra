@@ -255,7 +255,7 @@ function EmulatorBanner() {
   );
 }
 
-/** 三代改版但没找到 ROM：提示去选。 */
+/** Gen 3 hack but no ROM found: prompt to pick one. */
 function RomBanner() {
   const needsRom = useApp((s) => s.info?.needsRom);
   const t = useT();
@@ -336,7 +336,7 @@ function useGlobalEffects() {
     return () => un.forEach((p) => void p.then((f) => f()));
   }, []);
 
-  // 每 4 秒看一眼 DeSmuME
+  // Check DeSmuME every 4 seconds
   useEffect(() => {
     if (!hasSave) return;
     const tick = () => {
@@ -348,7 +348,7 @@ function useGlobalEffects() {
     return () => window.clearInterval(timer);
   }, [hasSave]);
 
-  // 快捷键
+  // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -356,7 +356,7 @@ function useGlobalEffects() {
       if (k === "s") {
         e.preventDefault();
         if (!useApp.getState().info) return;
-        (document.activeElement as HTMLElement | null)?.blur?.(); // 先提交正在输入的内容
+        (document.activeElement as HTMLElement | null)?.blur?.(); // first commit what is being typed
         window.setTimeout(() => void (e.shiftKey ? saveAs() : save()), 30);
       } else if (k === "o") {
         e.preventDefault();

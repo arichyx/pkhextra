@@ -3,9 +3,9 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 用 ROM 里的数据处理三代存档里的宝可梦（中文改版）。
-/// 这类游戏的种类编号是游戏内部编号（改版会把空位换成新宝可梦），等级、能力值、性别、PP 都要按 ROM 的数据算，
-/// 不能用 PKHeX 自带的原版数据。
+/// Handles Pokémon in Gen 3 saves using data from the ROM (Chinese ROM hacks).
+/// In these games the species ID is the game's internal ID (hacks fill empty slots with new Pokémon); level, stats, gender and PP must be computed from the ROM's data,
+/// not PKHeX's built-in vanilla data.
 /// </summary>
 public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
 {
@@ -20,12 +20,12 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
 
     private HackNames? _labels;
 
-    /// <summary>界面上显示的名字（按界面语言；英文界面用官方英文名）。</summary>
+    /// <summary>The name shown in the UI (follows the UI language; the English UI uses the official English name).</summary>
     public HackNames Labels => _labels ??= new HackNames(Rom);
 
     public string SpeciesName(PKM pk) => pk.IsEgg ? Names.Egg : Labels.Species(SpeciesOf(pk));
 
-    // ───────────── 等级 / 能力值 ─────────────
+    // ───────────── Level / stats ─────────────
 
     public byte Level(PKM pk) => Experience.GetLevel(pk.EXP, Rom.Growth(SpeciesOf(pk)));
 
@@ -49,14 +49,14 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
 
     public int AbilityId(PKM pk) => Rom.Ability(SpeciesOf(pk), AbilityIndex(pk) == 1);
 
-    /// <summary>能力值，显示顺序 HP 攻击 防御 特攻 特防 速度。</summary>
+    /// <summary>Stats, in display order HP Atk Def SpA SpD Spe.</summary>
     public int[] Stats(PKM pk)
     {
         var s = CalcStats(pk, Level(pk));
         return [s[0], s[1], s[2], s[4], s[5], s[3]];
     }
 
-    /// <summary>三代公式，PKHeX 顺序 HP 攻 防 速 特攻 特防。</summary>
+    /// <summary>The Gen 3 formula, in PKHeX order HP Atk Def Spe SpA SpD.</summary>
     private int[] CalcStats(PKM pk, int level)
     {
         var p = Rom.Personal(SpeciesOf(pk));
@@ -65,7 +65,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         var stats = new int[6];
         stats[0] = p[0] == 1 ? 1 : (2 * p[0] + iv[0] + ev[0] / 4) * level / 100 + level + 10;
         int nature = (int)(pk.PID % 25);
-        int up = nature / 5 + 1, down = nature % 5 + 1; // 攻 防 速 特攻 特防
+        int up = nature / 5 + 1, down = nature % 5 + 1; // Atk Def Spe SpA SpD
         for (int i = 1; i < 6; i++)
         {
             int v = (2 * p[i] + iv[i] + ev[i] / 4) * level / 100 + 5;
@@ -81,7 +81,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         return stats;
     }
 
-    /// <summary>重算队伍里的能力值（HP 回满）。</summary>
+    /// <summary>Recomputes the stats of the party (HP fully restored).</summary>
     public void ResetPartyStats(PKM pk)
     {
         int level = Level(pk);
@@ -96,7 +96,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         pk.Stat_SPD = s[5];
     }
 
-    // ───────────── 招式 ─────────────
+    // ───────────── Moves ─────────────
 
     public int MaxPP(PKM pk, int i) => Rom.MovePP(PkmEdit.GetMove(pk, i), PkmEdit.GetPPUps(pk, i));
 
@@ -141,7 +141,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         HealPP(pk);
     }
 
-    /// <summary>换成这个等级按升级该会的招式。ROM 里找不到招式表时返回 false。</summary>
+    /// <summary>Switch to this level with the moves learned by leveling up. Returns false if the ROM has no learnset table.</summary>
     public bool SetLevelUpMoves(PKM pk)
     {
         var moves = Rom.LevelUpMoves(SpeciesOf(pk), Level(pk));
@@ -152,7 +152,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         return true;
     }
 
-    // ───────────── 名字 ─────────────
+    // ───────────── Names ─────────────
 
     public string Nickname(PKM pk) => Gen3ChineseText.Decode(pk.NicknameTrash);
 
@@ -182,7 +182,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
             Gen3ChineseText.Write(pk.NicknameTrash[..NicknameBytes], bytes);
     }
 
-    /// <summary>训练家改成存档主人：名字字节原样复制。</summary>
+    /// <summary>Set the trainer to the save's owner: name bytes are copied as is.</summary>
     public void SetOwnerToSave(PKM pk)
     {
         Gen3ChineseText.Write(pk.OriginalTrainerTrash[..TrainerBytes], TrimName(sav.Small[..(TrainerBytes + 1)]));
@@ -196,7 +196,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         return (end < 0 ? raw[..TrainerBytes] : raw[..Math.Min(end, TrainerBytes)]).ToArray();
     }
 
-    // ───────────── 性格 / 性别 / 特性 / 闪光（都和 PID 有关） ─────────────
+    // ───────────── Nature / gender / ability / shiny (all tied to the PID) ─────────────
 
     private void Apply(PKM pk, Nature nature, byte gender, int abilityIndex, bool shiny)
     {
@@ -212,7 +212,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
     public void SetShiny(PKM pk, bool shiny) => Apply(pk, pk.Nature, Gender(pk), AbilityIndex(pk), shiny);
     public void SetAbilityIndex(PKM pk, int index) => Apply(pk, pk.Nature, Gender(pk), index, pk.IsShiny);
 
-    // ───────────── 换种类 / 新建 ─────────────
+    // ───────────── Change species / create ─────────────
 
     public void ChangeSpecies(PKM pk, ushort species)
     {
@@ -253,7 +253,7 @@ public sealed class Gen3Hack(Gen3Rom rom, SAV3 sav)
         Apply(pk, (Nature)rnd.Next(25), (byte)rnd.Next(2), rnd.Next(2), false);
         ResetNickname(pk);
         if (!SetLevelUpMoves(pk))
-            SetMove(pk, 0, 33); // 撞击
+            SetMove(pk, 0, 33); // Tackle
         ResetPartyStats(pk);
         pk.RefreshChecksum();
         return pk;

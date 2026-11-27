@@ -15,7 +15,7 @@ export async function pickAndOpen() {
   if (typeof path === "string") await openSave(path);
 }
 
-/** 方块里放的游戏简称：中文取前两个字；英文取大写字母和数字（HeartGold → HG），不够就取前三个字母。 */
+/** The short game name in the square: Chinese takes the first two characters; English takes the capital letters and digits (HeartGold → HG), or the first three letters if there aren't enough. */
 const shortGame = (g: string) => {
   if (g.length <= 3) return g;
   if (/[\u4e00-\u9fff]/.test(g)) return g.slice(0, 2);
@@ -88,7 +88,7 @@ export function WelcomeView() {
 
   useEffect(() => {
     void (async () => {
-      await devUpdateBackend(); // 开发版：先换上新版后台
+      await devUpdateBackend(); // Dev build: switch to the new backend first
       try {
         setSaves(await rpc<SaveListItem[]>("listSaves"));
       } catch (e) {
@@ -96,7 +96,7 @@ export function WelcomeView() {
         setSaves([]);
       }
     })();
-  }, [lang]); // 游戏名按语言给出，切换语言要重新拉
+  }, [lang]); // Game names come in the current language; refetch when it switches
 
   const recent = saves?.filter((s) => s.recent) ?? [];
   const found = saves?.filter((s) => !s.recent) ?? [];

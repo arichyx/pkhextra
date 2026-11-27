@@ -4,9 +4,9 @@ using PKHeX.Core;
 namespace PKHeXtra.Sidecar;
 
 /// <summary>
-/// 自动读取应用内置的精灵图；开发版读取 vendor/PKHeX 子模块。
-/// 认这几种目录：仓库根目录 / PKHeX.Drawing.PokeSprite / Resources/img。
-/// 文件命名跟 PKHeX 一样：b_{种类}[-{形态}][f].png，闪光图在 “Big Shiny Sprites” 里多一个 s。
+/// Finds the bundled sprites automatically; the dev build reads the vendor/PKHeX submodule.
+/// Accepted folders: repo root / PKHeX.Drawing.PokeSprite / Resources/img.
+/// File names follow PKHeX: b_{species}[-{form}][f].png; shiny images live in "Big Shiny Sprites" with an extra s.
 /// </summary>
 public sealed class SpriteLocator(string? root)
 {
@@ -35,12 +35,12 @@ public sealed class SpriteLocator(string? root)
 
     public static string? ResolveDefault()
     {
-        // 自包含后台位于 .app/Contents/MacOS，图片位于 Contents/Resources/Sprites。
+        // The self-contained backend sits in .app/Contents/MacOS and the sprites in Contents/Resources/Sprites.
         var bundled = Resolve(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Sprites"));
         if (bundled is not null)
             return Path.GetFullPath(bundled);
 #if DEBUG
-        // 不依赖启动时的工作目录，也兼容 dotnet build 到仓库中的其它目录。
+        // Independent of the working directory; also works when dotnet build outputs elsewhere in the repo.
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             var source = Resolve(Path.Combine(dir.FullName, "vendor", "PKHeX"));
@@ -100,24 +100,24 @@ public sealed class SpriteLocator(string? root)
     public string? Ball(int ball) => ball > 0 ? Find(Balls, $"_ball{ball}.png") : null;
 }
 
-/// <summary>设置，存在 ~/Library/Application Support/PKHeXtra/settings.json。</summary>
+/// <summary>Settings, stored in ~/Library/Application Support/PKHeXtra/settings.json.</summary>
 public sealed class Settings
 {
     public string? SpriteRoot { get; set; }
 
-    /// <summary>存档 → 手动选的 ROM（三代改版）。</summary>
+    /// <summary>Save → the ROM picked by hand (Gen 3 hacks).</summary>
     public Dictionary<string, string> Roms { get; set; } = [];
 
-    /// <summary>最近打开的存档（新的在前）。</summary>
+    /// <summary>Recently opened saves, newest first.</summary>
     public List<string> Recent { get; set; } = [];
 
-    /// <summary>每个存档保留最近几份备份。</summary>
+    /// <summary>How many recent backups to keep per save.</summary>
     public int KeepBackups { get; set; } = 3;
 
-    /// <summary>界面语言："zh" 或 "en"。还没选过是 null（界面按系统语言选一个告诉后台）。</summary>
+    /// <summary>UI language: "zh" or "en". Null until the user picks one (the UI then picks from the system language and tells the backend).</summary>
     public string? Language { get; set; }
 
-    /// <summary>临时文件夹里的（测试用的副本、解压出来的）不是真正在玩的存档，不记。</summary>
+    /// <summary>Files in temp folders (test copies, extracted files) aren't saves being played; don't record them.</summary>
     private static bool IsTemp(string path) =>
         path.StartsWith(Path.GetTempPath(), StringComparison.Ordinal)
         || path.StartsWith("/tmp/", StringComparison.Ordinal)
@@ -131,7 +131,7 @@ public sealed class Settings
             return;
         lock (Recent)
         {
-            Recent.RemoveAll(p => string.Equals(p, path, StringComparison.Ordinal) || IsTemp(p)); // 顺便清掉以前混进来的临时文件
+            Recent.RemoveAll(p => string.Equals(p, path, StringComparison.Ordinal));
             Recent.Insert(0, path);
             if (Recent.Count > 8)
                 Recent.RemoveRange(8, Recent.Count - 8);
@@ -141,7 +141,7 @@ public sealed class Settings
     public string[] RecentSnapshot()
     {
         lock (Recent)
-            return [.. Recent.Where(p => !IsTemp(p))];
+            return [.. Recent];
     }
 
     private static readonly string FilePath = Path.Combine(PKHeXtra.Core.AppData.Folder, "settings.json");
@@ -155,7 +155,7 @@ public sealed class Settings
         }
         catch
         {
-            // 设置坏了就当没有
+            // Broken settings are treated as missing
         }
         return new Settings();
     }

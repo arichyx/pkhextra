@@ -28,7 +28,7 @@ import {
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-// ───────── 拖拽（用指针事件自己做，不依赖 HTML5 拖放） ─────────
+// ───────── Dragging (built with pointer events, not HTML5 drag and drop) ─────────
 
 interface DragState {
   from: Slot;
@@ -111,7 +111,7 @@ function useSlotDrag() {
   return { drag, over, begin };
 }
 
-// ───────── 格子 ─────────
+// ───────── Slots ─────────
 
 function SlotMenu({ slot, pk, children }: { slot: Slot; pk: Summary; children: React.ReactNode }) {
   const pkFmt = useApp((s) => s.info?.generation ?? 4);
@@ -275,7 +275,7 @@ function BoxCell({
   );
 }
 
-// ───────── 面板 ─────────
+// ───────── Panel ─────────
 
 export function StoragePanel() {
   const storage = useApp((s) => s.storage);

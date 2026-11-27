@@ -3,11 +3,11 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 早期民间汉化（口袋群星等，GBA 中文改版常用）的特性、招式译名 → 官方编号。
-/// 只收录和官方译名不一样的，用来让搜索官方译名时也能找到（搜“唱反调”找到“性情乖僻”）。
-/// 用英文名对照。招式按 ROM 里的效果/威力/属性/命中/PP 和原版（pret/pokeemerald）、
-/// 官方数据（pokeemerald-expansion）逐条核对过；特性按拥有它的种类核对。
-/// 对不上任何官方招式的（改版作者自创的，比如暗影之刃、激涛驱动）不收。
+/// Translated names of abilities and moves from early fan translations (口袋群星 etc., common in GBA Chinese hacks) → official IDs.
+/// Only those that differ from the official translation are included, so searching the official name also finds them (search "唱反调" to find "性情乖僻").
+/// Matched by English name. Moves were checked one by one against the ROM's effect/power/type/accuracy/PP and the vanilla (pret/pokeemerald)
+/// and official (pokeemerald-expansion) data; abilities were checked against the species that have them.
+/// Entries that match no official move (created by the hack author, e.g. 暗影之刃 and 激涛驱动) are not included.
 /// </summary>
 public static class FanNames
 {
@@ -45,7 +45,7 @@ public static class FanNames
         ["杂耍"] = "Acrobatics", ["援助力量"] = "Stored Power", ["龙之尾"] = "Dragon Tail", ["压路"] = "Bulldoze",
         ["火焰车"] = "Flame Wheel", ["冰冻风"] = "Icy Wind", ["头槌"] = "Headbutt", ["扫荡拍打"] = "Tail Slap",
         ["酸性炸弹"] = "Acid Spray", ["榨取"] = "Wring Out", ["诈骗"] = "Foul Play",
-        // 改版把原版的一些编号换成了四代招式（龙卷风 → 飞叶风暴 等），或者改了原版招式的名字
+        // The hack replaced some vanilla IDs with Gen 4 moves (Twister → Leaf Storm etc.), or renamed vanilla moves
         ["绿叶风暴"] = "Leaf Storm", ["思念头槌"] = "Zen Headbutt", ["种子爆弹"] = "Seed Bomb", ["烈焰驱动"] = "Flare Blitz",
         ["碎冰飞击"] = "Ice Shard", ["大地力量"] = "Earth Power", ["毒突"] = "Poison Jab", ["吸收"] = "Absorb",
         ["百万吨吸收"] = "Mega Drain", ["花之舞"] = "Petal Dance", ["龙激鳞"] = "Outrage", ["亿万吨吸收"] = "Giga Drain",
@@ -53,7 +53,7 @@ public static class FanNames
         ["空气切割"] = "Air Slash", ["龙星群"] = "Draco Meteor", ["阴谋"] = "Nasty Plot", ["寻衅"] = "Torment",
         ["液态尾巴"] = "Aqua Tail", ["狂野迅雷"] = "Wild Charge", ["攀瀑术"] = "Waterfall", ["针刺臂膀"] = "Needle Arm",
         ["高压电击"] = "Volt Tackle", ["忍耐"] = "Endure",
-        // 民间译名和官方译名交叉了：改版的“复仇”是官方的报复，“报复”是官方的以牙还牙
+        // Fan and official translations cross over: the hack's "复仇" is the official "报复" (Revenge), and the hack's "报复" is the official "以牙还牙" (Payback)
         ["复仇"] = "Revenge", ["报复"] = "Payback",
     };
 
@@ -71,13 +71,13 @@ public static class FanNames
         return map.Where(kv => index.ContainsKey(kv.Value)).ToDictionary(kv => kv.Key, kv => index[kv.Value]);
     }
 
-    /// <summary>民间译名对应的官方特性编号，没有就是 0。</summary>
+    /// <summary>Official ability ID for a fan translation, 0 if none.</summary>
     public static int Ability(string fanName) => Ids.Value.Abilities.GetValueOrDefault(fanName);
 
-    /// <summary>民间译名对应的官方招式编号，没有就是 0。</summary>
+    /// <summary>Official move ID for a fan translation, 0 if none.</summary>
     public static int Move(string fanName) => Ids.Value.Moves.GetValueOrDefault(fanName);
 
-    /// <summary>查不到英文名的条目（测试用）。</summary>
+    /// <summary>Entries with no English name found (for testing).</summary>
     public static IEnumerable<string> Unresolved() =>
         AbilitiesEn.Keys.Where(k => Ability(k) == 0).Concat(MovesEn.Keys.Where(k => Move(k) == 0));
 }

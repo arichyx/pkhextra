@@ -3,35 +3,35 @@ using PKHeX.Core;
 
 namespace PKHeXtra.Core;
 
-/// <summary>某个位置：队伍第 Index 只，或第 Box 个盒子的第 Index 格。</summary>
+/// <summary>A position: party slot Index, or slot Index of box number Box.</summary>
 public readonly record struct SlotRef(bool IsParty, int Box, int Index)
 {
     public static SlotRef Party(int index) => new(true, -1, index);
     public static SlotRef InBox(int box, int index) => new(false, box, index);
 }
 
-/// <summary>一个打开中的存档。</summary>
+/// <summary>An open save.</summary>
 public sealed class Session
 {
     public SaveFile Sav { get; private set; }
     public string FilePath { get; private set; }
     public bool Dirty { get; private set; }
 
-    /// <summary>用白金汉化码表解读/写入名字。</summary>
+    /// <summary>Reads/writes names with the Platinum fan-translation character table.</summary>
     public bool UseChineseTable { get; set; }
 
-    /// <summary>汉化版但没有码表（例如魂银汉化），中文名字只能显示成乱码。</summary>
+    /// <summary>A fan-translated game with no character table (e.g. the SoulSilver translation); Chinese names can only show as garbage.</summary>
     public bool HasUnknownHackEncoding { get; private set; }
 
-    /// <summary>五代以后的汉化版（文字是 Unicode），新建/进化的默认名字直接写中文。</summary>
+    /// <summary>Fan translations of Gen 5 and later (text is Unicode); default names for new or evolved Pokémon are written directly in Chinese.</summary>
     public bool UsesChineseUnicodeNames { get; private set; }
 
     public PlayerBag Bag { get; private set; }
 
-    /// <summary>三代中文改版：种类、招式、名字都按 ROM 里的数据处理。</summary>
+    /// <summary>Gen 3 Chinese ROM hack: species, moves and names are handled with data from the ROM.</summary>
     public Gen3Hack? Hack { get; private set; }
 
-    /// <summary>看起来是三代改版游戏，但还没有对应的 ROM（这时不能改宝可梦）。</summary>
+    /// <summary>Looks like a Gen 3 hack game, but there is no matching ROM yet (Pokémon can't be edited then).</summary>
     public bool NeedsRom { get; private set; }
 
     public void AttachRom(Gen3Rom? rom)
@@ -40,7 +40,7 @@ public sealed class Session
         NeedsRom = Hack is null && Sav is SAV3 && LooksLikeGen3Hack();
     }
 
-    /// <summary>有原版没有的种类编号（绿宝石 252~276 是空位），或者名字是中文编码。</summary>
+    /// <summary>Has species IDs vanilla doesn't (Emerald 252–276 are empty slots), or names in a Chinese encoding.</summary>
     private bool LooksLikeGen3Hack()
     {
         int chinese = 0;
@@ -70,18 +70,18 @@ public sealed class Session
         }
     }
 
-    /// <summary>这个位置有没有宝可梦。三代看内部编号（改版新加的种类 PKHeX 换算不出全国编号）。</summary>
+    /// <summary>Whether this slot holds a Pokémon. Gen 3 checks the internal ID (PKHeX can't convert species added by hacks to national dex numbers).</summary>
     public bool HasMon(PKM pk) => pk is PK3 p ? p.SpeciesInternal != 0 : pk.Species != 0;
 
     public string SpeciesName(PKM pk) => Hack?.SpeciesName(pk) ?? (pk.IsEgg ? Names.Egg : Names.Species(pk.Species));
 
     public string ItemName(int item) => Hack?.Labels.Item(item) ?? (Sav.Generation == 3 ? Names.Item3(item) : Names.Item(item));
 
-    /// <summary>切换界面语言后，下拉框的数据源要按新语言重建。</summary>
+    /// <summary>After switching UI language, the dropdown data sources must be rebuilt in the new language.</summary>
     public void RefreshSources() => GameInfo.FilteredSources = new FilteredGameDataSource(Sav, GameInfo.Sources);
 
     /// <summary>
-    /// PKHeX 写队伍时，种类换算成 0 的（改版新加的种类）会被当成空位，把队伍数量改小。改版存档写完再改回来。
+    /// When PKHeX writes the party, species that convert to 0 (species added by hacks) are treated as empty slots and the party count is lowered. After writing a hack save, set it back.
     /// </summary>
     private void ForcePartyCount(int count)
     {
@@ -101,15 +101,15 @@ public sealed class Session
 
     public static string BackupFolder { get; } = Path.Combine(AppData.Folder, "Backups");
 
-    /// <summary>每个存档保留最近几份备份。</summary>
+    /// <summary>How many recent backups to keep per save.</summary>
     public static int KeepBackups { get; set; } = 3;
 
     private static readonly System.Text.RegularExpressions.Regex BackupName =
         new(@"^(?<name>.+) (?<ts>\d{8}-\d{6})(?<ext>\.[^.]+)$");
 
     /// <summary>
-    /// 按存档分组（文件名相同算一个存档），每组只留最近 KeepBackups 份。
-    /// 只动“名字 年月日-时分秒.扩展名”这种保存时生成的备份，ROM 原版在子文件夹里，不会碰。
+    /// Grouped by save (same file name = one save); only the newest KeepBackups of each group are kept.
+    /// Only touches backups generated on save, named "<name> <date>-<time>.<extension>"; the original ROM is in a subfolder and is never touched.
     /// </summary>
     public static void PruneBackups()
     {
@@ -130,7 +130,7 @@ public sealed class Session
         }
     }
 
-    /// <summary>所有有宝可梦的位置（改版里原版不认识的种类也算）。</summary>
+    /// <summary>All positions that hold a Pokémon (including species vanilla doesn't recognize in a hack).</summary>
     public IEnumerable<(SlotRef Slot, PKM Pk)> AllWithSlots()
     {
         for (int i = 0; i < Sav.PartyCount; i++)
@@ -203,7 +203,7 @@ public sealed class Session
         if (Sav is SAV4Pt)
             UseChineseTable = true;
         else
-            HasUnknownHackEncoding = true; // 钻石/珍珠/心金/魂银汉化版各自码表不同
+            HasUnknownHackEncoding = true; // Diamond/Pearl/HeartGold/SoulSilver fan translations each use a different table
     }
 
     public IEnumerable<PKM> EnumerateAll()
@@ -220,7 +220,7 @@ public sealed class Session
         }
     }
 
-    // ───────────── 位置读写 ─────────────
+    // ───────────── Slot read/write ─────────────
 
     public PKM Get(SlotRef slot) => slot.IsParty
         ? Sav.GetPartySlotAtIndex(slot.Index)
@@ -230,7 +230,7 @@ public sealed class Session
         ? slot.Index >= Sav.PartyCount
         : !HasMon(Get(slot));
 
-    /// <summary>写入一只宝可梦。队伍里不能留空位，返回实际写入的位置。</summary>
+    /// <summary>Writes a Pokémon. The party can't have gaps; returns the position actually written.</summary>
     public SlotRef Set(SlotRef slot, PKM pk)
     {
         if (slot.IsParty)
@@ -279,7 +279,7 @@ public sealed class Session
     }
 
     /// <summary>
-    /// 把 from 的宝可梦移到 to（to 有宝可梦就交换）。队伍不会留空位，返回宝可梦最终所在位置。
+    /// Moves the Pokémon at from to to (swaps if to has one). The party never has gaps; returns where the Pokémon ended up.
     /// </summary>
     public SlotRef Move(SlotRef from, SlotRef to)
     {
@@ -315,7 +315,7 @@ public sealed class Session
             Sav.SetBoxSlotAtIndex(b ?? Sav.BlankPKM, from.Box, from.Index, none);
             result = to;
         }
-        else if (to.IsParty) // 盒子 → 队伍
+        else if (to.IsParty) // Box → party
         {
             var list = PartyList();
             if (toEmpty)
@@ -334,7 +334,7 @@ public sealed class Session
             }
             WriteParty(list);
         }
-        else // 队伍 → 盒子
+        else // Party → box
         {
             var list = PartyList();
             if (toEmpty)
@@ -370,7 +370,7 @@ public sealed class Session
         MarkDirty();
     }
 
-    // ───────────── 名字（处理汉化编码） ─────────────
+    // ───────────── Names (handling the fan-translation encoding) ─────────────
 
     public string GetNickname(PKM pk) =>
         Hack is { } h ? h.Nickname(pk) :
@@ -423,7 +423,7 @@ public sealed class Session
         return true;
     }
 
-    /// <summary>恢复成“没起昵称”，名字=种类名。白金汉化版写中文名。</summary>
+    /// <summary>Reset to "no nickname", name = species name. The Platinum fan translation writes the Chinese name.</summary>
     public void ResetNickname(PKM pk)
     {
         if (Hack is { } h)
@@ -453,7 +453,7 @@ public sealed class Session
         }
         if (HasUnknownHackEncoding)
         {
-            // 这个汉化版的中文编码不认识，用英文名（字母能正常显示）
+            // This fan translation's Chinese encoding isn't known; use the English name (letters display correctly)
             pk.Nickname = PKHeX.Core.SpeciesName.GetSpeciesNameGeneration(pk.Species, (int)LanguageID.English, pk.Format);
             pk.IsNicknamed = false;
             return;
@@ -461,7 +461,7 @@ public sealed class Session
         pk.ClearNickname();
     }
 
-    /// <summary>把训练家改成存档主人（原样复制名字字节，汉化名字不会坏）。</summary>
+    /// <summary>Set the trainer to the save's owner (name bytes are copied as is, so fan-translated names don't break).</summary>
     public void SetOwnerToSave(PKM pk)
     {
         if (Hack is { } h)
@@ -500,7 +500,7 @@ public sealed class Session
         return $"{box + 1}. {name}";
     }
 
-    // ───────────── 新建 ─────────────
+    // ───────────── Create ─────────────
 
     public PKM CreatePokemon(ushort species, byte level)
     {
@@ -532,9 +532,9 @@ public sealed class Session
         return pk;
     }
 
-    // ───────────── 背包 ─────────────
+    // ───────────── Bag ─────────────
 
-    /// <summary>把编辑后的道具列表写回口袋（压缩空位、按规则限制数量），并写进存档。</summary>
+    /// <summary>Writes the edited item list back to the pocket (compacts gaps, limits quantities by rule) and into the save.</summary>
     public string? SetPouch(InventoryPouch pouch, IReadOnlyList<(int Item, int Count)> items)
     {
         bool hasNew = pouch.Items.Length > 0 && pouch.Items[0] is IItemNewFlag;
@@ -567,9 +567,9 @@ public sealed class Session
         MarkDirty();
     }
 
-    // ───────────── 保存 ─────────────
+    // ───────────── Save ─────────────
 
-    /// <summary>保存（先备份原文件）。返回备份路径。</summary>
+    /// <summary>Saves (backing up the original file first). Returns the backup path.</summary>
     public string? Save(string? targetPath = null)
     {
         targetPath ??= FilePath;
@@ -604,11 +604,11 @@ public sealed class Session
         }
     }
 
-    // ───────────── DeSmuME 存档位置 ─────────────
+    // ───────────── DeSmuME save locations ─────────────
 
     /// <summary>
-    /// mGBA 最近玩过的游戏（~/.config/mgba/qt.ini 的 [mru]）对应的存档：
-    /// 默认和 ROM 放在一起、同名 .sav；设置了存档文件夹（config.ini 的 savegamePath）就在那里。
+    /// Saves for the games mGBA played recently (the [mru] of ~/.config/mgba/qt.ini):
+    /// by default next to the ROM with the same name and a .sav extension; if a save folder is set (savegamePath in config.ini), they are there.
     /// </summary>
     public static List<string> FindMGBASaves()
     {
@@ -652,7 +652,7 @@ public sealed class Session
         return result.Distinct().ToList();
     }
 
-    /// <summary>Qt 的 ini 把非 ASCII 字符写成 \xHHHH（一个 UTF-16 单元），值带空格等时会加引号。</summary>
+    /// <summary>Qt's ini writes non-ASCII characters as \xHHHH (one UTF-16 unit) and quotes values containing spaces etc.</summary>
     private static string DecodeQtIni(string value)
     {
         var v = value.Trim();

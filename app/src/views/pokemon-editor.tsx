@@ -52,7 +52,7 @@ import {
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-// ───────── 顶部大卡片 ─────────
+// ───────── Top card ─────────
 
 function IconAction({
   label,
@@ -212,7 +212,7 @@ function Hero({ d }: { d: Detail }) {
   );
 }
 
-// ───────── 概要 ─────────
+// ───────── Summary ─────────
 
 function SummaryTab({ d }: { d: Detail }) {
   const lists = useApp((s) => s.lists)!;
@@ -401,8 +401,8 @@ function SummaryTab({ d }: { d: Detail }) {
 }
 
 /**
- * 四代起：存档里直接存特性编号，可以改成任何特性（本种类的特性排在前面）。
- * 三代：只能在本种类的特性里选。
+ * From Gen 4 the save stores the ability ID directly, so any ability can be set (the species' own abilities come first).
+ * Gen 3: only the species' own abilities can be chosen.
  */
 function AbilityPicker({ d }: { d: Detail }) {
   const all = useApp((s) => s.lists?.abilities);
@@ -419,7 +419,7 @@ function AbilityPicker({ d }: { d: Detail }) {
   const pick = (v: number) => {
     if (v === d.abilityId) return;
     const o = options.find((x) => x.v === v);
-    // 三代改版：存档里只有“第几个特性”，换成种类没有的特性得改 ROM，先问一下
+    // Gen 3 hacks: the save only has "which ability slot"; switching to an ability the species doesn't have means editing the ROM, so ask first
     if (d.abilityRom && o && !own.has(o.t)) {
       const first = d.abilities.find((a) => a.index === 0)?.name;
       const second = d.abilities.find((a) => a.index === 1 && a.name !== first)?.name ?? null;
@@ -464,7 +464,7 @@ function AbilityPicker({ d }: { d: Detail }) {
   return <OwnAbilityPicker d={d} />;
 }
 
-/** 只在本种类特性里选。两个特性同名（三、四代很常见）就只显示一个，不让人以为有得选。 */
+/** Choose only among the species' abilities. If both abilities have the same name (common in Gen 3 and 4), show only one so it doesn't look like there is a choice. */
 function OwnAbilityPicker({ d }: { d: Detail }) {
   const choices = d.abilities.filter((a, i, all) => all.findIndex((b) => b.name === a.name && b.hidden === a.hidden) === i);
   const current = d.abilities.find((a) => a.index === d.abilityIndex);
@@ -537,7 +537,7 @@ function CommitSlider({
   );
 }
 
-// ───────── 能力值 ─────────
+// ───────── Stats ─────────
 
 function StatsTab({ d }: { d: Detail }) {
   const lists = useApp((s) => s.lists)!;
@@ -625,7 +625,7 @@ function StatRow({ d, i, name, up, down }: { d: Detail; i: number; name: string;
   );
 }
 
-// ───────── 招式 ─────────
+// ───────── Moves ─────────
 
 function MovesTab({ d }: { d: Detail }) {
   const lists = useApp((s) => s.lists)!;
@@ -706,7 +706,7 @@ function MovesTab({ d }: { d: Detail }) {
   );
 }
 
-// ───────── 来历 ─────────
+// ───────── Origin ─────────
 
 function OriginTab({ d }: { d: Detail }) {
   const t = useT();
@@ -795,13 +795,13 @@ function OriginTab({ d }: { d: Detail }) {
   );
 }
 
-// ───────── 合法性 ─────────
+// ───────── Legality ─────────
 
 function LegalityTab({ d }: { d: Detail }) {
   const [verbose, setVerbose] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   const t = useT();
-  const key = JSON.stringify(d); // 宝可梦一变就重新检查
+  const key = JSON.stringify(d); // Recheck whenever the Pokémon changes
 
   useEffect(() => {
     let alive = true;
@@ -844,7 +844,7 @@ function LegalityTab({ d }: { d: Detail }) {
   );
 }
 
-// ───────── 空位 ─────────
+// ───────── Empty slot ─────────
 
 function EmptySlot({ d }: { d: EmptyDetail }) {
   const lists = useApp((s) => s.lists)!;
@@ -915,7 +915,7 @@ function EmptySlot({ d }: { d: EmptyDetail }) {
   );
 }
 
-// ───────── 主体 ─────────
+// ───────── Main body ─────────
 
 export function PokemonEditor() {
   const detail = useApp((s) => s.detail);

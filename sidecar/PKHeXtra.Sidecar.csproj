@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 后台进程：Tauri 界面通过标准输入输出（一行一个 JSON）调用 PKHeX.Core。
-       目录下的 .cs（包括 Core/）都会自动编译进来，不用一个个列。 -->
+  <!-- Backend process: the Tauri UI calls PKHeX.Core through stdin/stdout (one JSON object per line).
+              Every .cs under this folder (including Core/) is compiled in automatically; no need to list them. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>

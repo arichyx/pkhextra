@@ -6,11 +6,11 @@ type Props = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> &
   value: number;
   min?: number;
   max?: number;
-  /** 回车或失去焦点时提交（值没变就不提交） */
+  /** Commits on Enter or blur (nothing is committed if the value didn't change) */
   onCommit: (value: number) => void;
 };
 
-/** 数字输入：边打边显示，回车/离开时才真正提交，并限制在范围内。 */
+/** Number input: shows what you type, commits only on Enter/leaving, and clamps to the range. */
 export function NumberInput({ value, min = 0, max = Number.MAX_SAFE_INTEGER, onCommit, className, ...props }: Props) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
@@ -51,7 +51,7 @@ export function NumberInput({ value, min = 0, max = Number.MAX_SAFE_INTEGER, onC
   );
 }
 
-/** 文字输入：同样是回车/离开时提交。 */
+/** Text input: likewise commits on Enter/leaving. */
 export function TextCommitInput({
   value,
   onCommit,

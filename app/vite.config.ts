@@ -12,7 +12,7 @@ export default defineConfig(() => ({
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
   },
-  // Tauri 开发时的设置：不清屏、固定端口、不监视 src-tauri
+  // Tauri dev settings: don't clear the screen, fixed port, don't watch src-tauri
   clearScreen: false,
   server: {
     port: 1420,

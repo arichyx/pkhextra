@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 824">
-  <!-- PKHeXtra 图标（原创）：红白球 + 六边形按钮（HeX）+ 闪光（Xtra）。改了之后跑 packaging/make-icon.sh -->
+  <!-- PKHeXtra icon (original): red-and-white ball + hexagon button (HeX) + sparkle (Xtra). After editing, run `just icon` -->
   <defs>
     <clipPath id="tile"><rect width="824" height="824" rx="185"/></clipPath>
     <clipPath id="ball"><circle cx="412" cy="412" r="290"/></clipPath>

@@ -3,23 +3,23 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 游戏文本（种类、招式、特性、道具……）来自 PKHeX.Core 自带的资源：
-/// 中文界面用简体中文（以神奇宝贝百科为准），英文界面用官方英文。
+/// Game text (species, moves, abilities, items…) comes from resources bundled with PKHeX.Core:
+/// the Chinese UI uses Simplified Chinese (following 52poke), the English UI uses the official English.
 /// </summary>
 public static class Names
 {
     private static GameStrings _zh = null!, _en = null!;
 
-    /// <summary>简体中文（改版名字对官方名字时总是用它，和界面语言无关）。</summary>
+    /// <summary>Simplified Chinese (always used when matching hack names to official names, regardless of UI language).</summary>
     public static GameStrings Zh => _zh;
 
-    /// <summary>官方英文。</summary>
+    /// <summary>Official English.</summary>
     public static GameStrings En => _en;
 
-    /// <summary>当前界面语言的游戏文本。</summary>
+    /// <summary>Game text in the current UI language.</summary>
     public static GameStrings S => GameInfo.Strings;
 
-    /// <summary>PKHeX 的语言代码（合法性报告等）。</summary>
+    /// <summary>PKHeX language code (legality reports etc.).</summary>
     public static string Lang => L.En ? "en" : "zh-Hans";
 
     public static void Init(string? language = null)
@@ -30,17 +30,17 @@ public static class Names
         SetLanguage(language);
     }
 
-    /// <summary>切换界面语言（"en" 是英文，其余都当中文）。打开着的存档要重新建 FilteredSources，见 Session.RefreshSources。</summary>
+    /// <summary>Switch UI language ("en" is English, anything else counts as Chinese). An open save must rebuild FilteredSources, see Session.RefreshSources.</summary>
     public static void SetLanguage(string? language)
     {
         L.En = language == "en";
         GameInfo.CurrentLanguage = Lang;
-        GameInfo.Strings = L.En ? _en : _zh; // 同时会重建 GameInfo.Sources
+        GameInfo.Strings = L.En ? _en : _zh; // also rebuilds GameInfo.Sources
     }
 
     /// <summary>
-    /// 以神奇宝贝百科（52poke，简体）为准。种类、招式、特性全部核对过和 PKHeX 自带的一致；
-    /// 道具有几个不一样，按英文名改过来。
+    /// Follows 52poke (Simplified). Species, moves and abilities were all checked to match PKHeX's own;
+    /// a few items differ and are corrected by English name.
     /// </summary>
     private static readonly Dictionary<string, string> ItemFixes = new()
     {
@@ -73,12 +73,12 @@ public static class Names
 
     private static string[]? _items3Zh, _items3En;
 
-    /// <summary>三代的道具表（三代的道具编号和后来的不一样）。</summary>
+    /// <summary>Gen 3 item table (Gen 3 item IDs differ from later ones).</summary>
     public static string[] Items3(bool en) => en
         ? _items3En ??= _en.GetItemStrings(EntityContext.Gen3, GameVersion.E).ToArray()
         : _items3Zh ??= FixItems(_zh.GetItemStrings(EntityContext.Gen3, GameVersion.E).ToArray(), Items3(true));
 
-    /// <summary>三代的道具名（当前界面语言）。</summary>
+    /// <summary>Gen 3 item names (in the current UI language).</summary>
     public static string Item3(int item)
     {
         var list = Items3(L.En);
@@ -87,13 +87,13 @@ public static class Names
 
     private static Dictionary<string, int>? _moveIds, _abilityIds, _itemIds;
 
-    /// <summary>官方中文译名对应的招式编号（名字不是官方译名就是 0）。</summary>
+    /// <summary>Move IDs for official Chinese names (0 if the name isn't an official translation).</summary>
     public static int MoveId(string zhName) => (_moveIds ??= IndexOf(_zh.movelist)).GetValueOrDefault(zhName);
 
-    /// <summary>官方中文译名对应的特性编号（名字不是官方译名就是 0）。</summary>
+    /// <summary>Ability IDs for official Chinese names (0 if the name isn't an official translation).</summary>
     public static int AbilityId(string zhName) => (_abilityIds ??= IndexOf(_zh.abilitylist)).GetValueOrDefault(zhName);
 
-    /// <summary>官方中文译名对应的道具编号（现代编号；不是官方译名就是 0）。</summary>
+    /// <summary>Item IDs for official Chinese names (modern IDs; 0 if not an official translation).</summary>
     public static int ItemId(string zhName) => (_itemIds ??= IndexOf(_zh.itemlist)).GetValueOrDefault(zhName);
 
     private static Dictionary<string, int> IndexOf(string[] names)

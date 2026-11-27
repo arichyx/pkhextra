@@ -6,10 +6,10 @@ using PKHeX.Core;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 中文 GBA 改版（口袋群星式汉化）用的文字编码。
-/// 汉字按 GB2312 的顺序编号：编号 = 首字节序号 × 247 + 次字节。
-/// 首字节是 0x01~0x1E，但跳过 0x06 和 0x1B；二级汉字前 GB2312 空着的 5 个位置不占编号。
-/// 其他单字节（数字、字母、标点）和英文版一样，0xFF 是结束符。
+/// Text encoding used by Chinese GBA ROM hacks (the style of the 口袋群星 fan translation).
+/// Chinese characters are numbered in GB2312 order: number = first-byte index × 247 + second byte.
+/// The first byte is 0x01–0x1E, skipping 0x06 and 0x1B; the 5 positions GB2312 leaves empty before the level-2 characters take no number.
+/// Other single bytes (digits, letters, punctuation) are the same as the English version; 0xFF is the terminator.
 /// </summary>
 public static class Gen3ChineseText
 {
@@ -119,7 +119,7 @@ public static class Gen3ChineseText
         return sb.ToString();
     }
 
-    /// <summary>名字表里的一项看起来像个名字（有结束符，大部分字认识）。</summary>
+    /// <summary>An entry in the name table looks like a name (has a terminator, most characters are known).</summary>
     public static bool LooksLikeName(ReadOnlySpan<byte> entry)
     {
         int end = entry.IndexOf((byte)0xFF);
@@ -138,7 +138,7 @@ public static class Gen3ChineseText
         _ => c,
     };
 
-    /// <summary>编码成游戏里的字节，最多 maxBytes 个字节（汉字占 2 个）。</summary>
+    /// <summary>Encodes into game bytes, at most maxBytes bytes (a Chinese character takes 2).</summary>
     public static bool TryEncode(string text, int maxBytes, out byte[] bytes, out string error)
     {
         var buf = new List<byte>();
@@ -176,7 +176,7 @@ public static class Gen3ChineseText
         return true;
     }
 
-    /// <summary>写进固定长度的名字字段：内容 + 0xFF 结束符，剩下的也填 0xFF。</summary>
+    /// <summary>Writes into a fixed-length name field: content + 0xFF terminator, the rest also filled with 0xFF.</summary>
     public static void Write(Span<byte> dest, ReadOnlySpan<byte> encoded)
     {
         dest.Fill(0xFF);
@@ -193,8 +193,8 @@ public static class Gen3ChineseText
 }
 
 /// <summary>
-/// 从 GBA 宝可梦 ROM（绿宝石/火红/叶绿及其中文改版）里读出种类、招式、特性、道具等数据。
-/// 改版游戏把种类、招式、特性都改过，PKHeX 自带的数据对不上，只能以 ROM 为准。
+/// Reads species, moves, abilities, items and more from a GBA Pokémon ROM (Emerald/FireRed/LeafGreen and their Chinese hacks).
+/// Hacks change species, moves and abilities, so PKHeX's built-in data doesn't match; the ROM is the source of truth.
 /// </summary>
 public sealed class Gen3Rom
 {
@@ -204,7 +204,7 @@ public sealed class Gen3Rom
     public string FilePath { get; }
     public string Title { get; }
     public GameVersion BaseGame { get; }
-    /// <summary>种类表的条目数（含 0 号空位）。</summary>
+    /// <summary>Number of entries in the species table (including the empty slot 0).</summary>
     public int SpeciesCount { get; }
     public int MoveCount { get; }
     public int ItemCount { get; }
@@ -217,7 +217,7 @@ public sealed class Gen3Rom
     private readonly byte[] _movePP;
     private readonly byte[] _moveEffect;
 
-    /// <summary>原版绿宝石 1–354 号招式的效果编号（pret/pokeemerald 的 battle_moves.h）。</summary>
+    /// <summary>Effect ID of vanilla Emerald moves 1–354 (battle_moves.h in pret/pokeemerald).</summary>
     private static readonly byte[] VanillaMoveEffects = Convert.FromHexString(
         "00002B1D1D002204050600002627320095001C9B2A0000962C002D1F171F001D2600062A301BC613024D1D131F121C01" +
         "3182564504042E00000005054C464450000030C45957000303540D2B974243011B14292A060643980093269B214C4801" +
@@ -229,7 +229,7 @@ public sealed class Gen3Rom
         "0A0050D09B46D169C611D2D32BD41D114C94CC");
     private readonly Dictionary<int, string> _abilities;
     private readonly string?[] _items;
-    private readonly ushort[][]? _learnsets; // 每项：等级 << 9 | 招式
+    private readonly ushort[][]? _learnsets; // Each entry: level << 9 | move
     private readonly (ushort Species, byte Form)[] _national;
 
     private static readonly ConcurrentDictionary<(string, DateTime), Gen3Rom?> Cache = new();
@@ -253,7 +253,7 @@ public sealed class Gen3Rom
         }
     }
 
-    /// <summary>读 ROM。不是 GBA 宝可梦、或者不是中文编码的，返回 null。</summary>
+    /// <summary>Reads a ROM. Returns null if it isn't a GBA Pokémon ROM or isn't in a Chinese encoding.</summary>
     public static Gen3Rom? TryLoad(string path, out string error)
     {
         error = "";
@@ -294,7 +294,7 @@ public sealed class Gen3Rom
         if (game == GameVersion.Any)
             return null;
         var r = new Gen3Rom(path, rom, game);
-        // 1 号必须是妙蛙种子（45/49/49/45/65/65），名字是中文
+        // Species 1 must be Bulbasaur (45/49/49/45/65/65), with a Chinese name
         var p1 = r.Personal(1);
         if (p1[0] != 45 || p1[1] != 49 || p1[5] != 65 || !(r._species[1]?.Any(c => c is >= '一' and <= '鿿') ?? false))
             return null;
@@ -317,7 +317,7 @@ public sealed class Gen3Rom
         int speciesNames = Ptr(0x144), moveNames = Ptr(0x148), personal = Ptr(0x1BC),
             abilityNames = Ptr(0x1C0), items = Ptr(0x1C8), moveData = Ptr(0x1CC);
 
-        // 种类：名字表一直读到不像名字、或者种类数据不像种类数据为止
+        // Species: read the name table until it stops looking like names or the data stops looking like species data
         var species = new List<string?> { null };
         for (int i = 1; i < 0x1000; i++)
         {
@@ -325,7 +325,7 @@ public sealed class Gen3Rom
             var pd = Slice(rom, personal + i * PersonalSize, PersonalSize);
             if (e.IsEmpty || pd.Length < PersonalSize || !Gen3ChineseText.LooksLikeName(e))
                 break;
-            // 属性 0~17，成长速度 0~5
+            // Type 0–17, growth rate 0–5
             if (pd[6] > 17 || pd[7] > 17 || pd[19] > 5)
                 break;
             species.Add(Gen3ChineseText.Decode(e));
@@ -335,7 +335,7 @@ public sealed class Gen3Rom
         _personal = Slice(rom, personal, SpeciesCount * PersonalSize).ToArray();
         if (_personal.Length < SpeciesCount * PersonalSize)
             throw new InvalidDataException(L.T("种类数据表不完整", "The species data table is incomplete"));
-        // “?” 之类的空位（种族值全是 0）不算
+        // Empty slots such as "?" (all base stats 0) don't count
         for (int i = 1; i < SpeciesCount; i++)
         {
             if (Personal(i)[0] == 0 || species[i]!.All(c => c is '?' or Gen3ChineseText.Unknown or ' '))
@@ -343,7 +343,7 @@ public sealed class Gen3Rom
         }
         _species = [.. species];
 
-        // 招式
+        // Moves
         var moves = new List<string> { "" };
         for (int i = 1; i < 0x400; i++)
         {
@@ -367,7 +367,7 @@ public sealed class Gen3Rom
             _movePP[i] = d[4];
         }
 
-        // 特性：原版表 + 改版扩充的表（从原版最后一个编号往后接）
+        // Abilities: the vanilla table + the hack's extended table (continuing from the last vanilla ID)
         _abilities = [];
         int vanilla = 0;
         for (; vanilla < 0x100; vanilla++)
@@ -396,7 +396,7 @@ public sealed class Gen3Rom
             }
         }
 
-        // 道具：数量和原版一样（改版一般只改道具效果，不加新道具）
+        // Items: same count as vanilla (hacks usually change item effects, not add items)
         ItemCount = game == GameVersion.E ? 377 : 375;
         _items = new string?[ItemCount];
         for (int i = 1; i < ItemCount; i++)
@@ -432,8 +432,8 @@ public sealed class Gen3Rom
         offset >= 0 && offset < rom.Length ? rom.AsSpan(offset, Math.Min(length, rom.Length - offset)) : default;
 
     /// <summary>
-    /// 改版扩充的特性名字表。改版会改写取特性名字的代码：编号小于原版数量查原表，否则查新表，
-    /// 所以新表的地址就放在代码里紧挨着原表地址的地方。从原表地址的每个引用附近找。
+    /// The hack's extended ability name table. The hack rewrites the code that fetches ability names: IDs below the vanilla count use the old table, otherwise the new one,
+    /// so the new table's address sits in the code right next to the old table's address. Search near each reference to the old table's address.
     /// </summary>
     private static int FindExtraAbilityTable(byte[] rom, int count, int vanillaTable)
     {
@@ -496,7 +496,7 @@ public sealed class Gen3Rom
         return result;
     }
 
-    /// <summary>每个种类对应的全国图鉴编号（只用来找精灵图）。原版的直接换算，改版新加的按种族值和属性去认。</summary>
+    /// <summary>National dex number of each species (only used to find sprites). Vanilla ones convert directly; species added by hacks are recognized by base stats and types.</summary>
     private (ushort, byte)[] MapNational()
     {
         var map = new (ushort, byte)[SpeciesCount];
@@ -539,7 +539,7 @@ public sealed class Gen3Rom
         return map;
     }
 
-    // ───────────── 查询 ─────────────
+    // ───────────── Queries ─────────────
 
     public ReadOnlySpan<byte> Personal(int species) =>
         (uint)species < (uint)SpeciesCount ? _personal.AsSpan(species * PersonalSize, PersonalSize) : new byte[PersonalSize];
@@ -552,7 +552,7 @@ public sealed class Gen3Rom
     public IEnumerable<(int Id, string Name)> AllSpecies() =>
         Enumerable.Range(1, SpeciesCount - 1).Where(i => _species[i] is not null).Select(i => (i, _species[i]!));
 
-    /// <summary>三代的属性编号（9 号是“???”），换成现在的编号；“???”返回 -1。</summary>
+    /// <summary>Gen 3 type number (9 is "???"), converted to the current numbering; "???" returns -1.</summary>
     private static int ModernType(byte t) => t switch
     {
         < 9 => t,
@@ -575,7 +575,7 @@ public sealed class Gen3Rom
     public byte GenderRatio(int species) => Personal(species)[16];
     public byte BaseFriendship(int species) => Personal(species)[18];
 
-    /// <summary>显示顺序 HP 攻击 防御 特攻 特防 速度。</summary>
+    /// <summary>Display order HP Atk Def SpA SpD Spe.</summary>
     public int[] BaseStats(int species)
     {
         var p = Personal(species);
@@ -602,9 +602,9 @@ public sealed class Gen3Rom
     public bool IsValidAbility(int id) => id is > 0 and <= 255 && _abilities.ContainsKey(id);
 
     /// <summary>
-    /// 三代存档只记“第几个特性”，具体特性写在 ROM 的种类数据里。
-    /// 这里直接改 .gba 文件：把这个种类的第二特性改成 ability。第一次改之前先把原版 ROM 备份到 backupFolder。
-    /// 返回备份文件的路径。
+    /// A Gen 3 save only records "which ability slot"; the actual ability is written in the ROM's species data.
+    /// This edits the .gba file directly: change this species' second ability to ability. Before the first edit, back up the original ROM to backupFolder.
+    /// Returns the backup file path.
     /// </summary>
     public string? PatchSecondAbility(int species, int ability, string backupRoot)
     {
@@ -625,25 +625,15 @@ public sealed class Gen3Rom
     }
 
     /// <summary>
-    /// 原版 ROM 的备份（第一次改 ROM 前复制的），放在备份文件夹的“ROM 原版”里，不会被自动清理。
-    /// 以前的版本放在备份文件夹根目录，找到就挪过去。
+    /// The backup of the original ROM (copied before the first ROM edit), kept in "ROM 原版" inside the backup folder and never cleaned up automatically.
     /// </summary>
-    public string OriginalBackupPath(string backupRoot)
-    {
-        var path = Path.Combine(backupRoot, "ROM 原版", Path.GetFileName(FilePath));
-        var legacy = Path.Combine(backupRoot, $"{Path.GetFileNameWithoutExtension(FilePath)}（改特性前的原版）.gba");
-        if (!File.Exists(path) && File.Exists(legacy))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.Move(legacy, path);
-        }
-        return path;
-    }
+    public string OriginalBackupPath(string backupRoot) =>
+        Path.Combine(backupRoot, "ROM 原版", Path.GetFileName(FilePath));
 
-    /// <summary>ROM 里改过的一个特性：种类、第几个特性（1/2）、原来的、现在的。</summary>
+    /// <summary>An ability changed in the ROM: species, which ability slot (1/2), the original, the current.</summary>
     public sealed record AbilityEdit(int Species, int Slot, int From, int To);
 
-    /// <summary>和原版备份比，列出改过的特性。没有备份（或备份不是这个 ROM）就是没改过。</summary>
+    /// <summary>Lists the changed abilities compared with the original backup. No backup (or the backup isn't this ROM) means nothing was changed.</summary>
     public List<AbilityEdit> AbilityEdits(string backupRoot)
     {
         var edits = new List<AbilityEdit>();
@@ -663,7 +653,7 @@ public sealed class Gen3Rom
         return edits;
     }
 
-    /// <summary>把一个特性改回原版备份里的值。</summary>
+    /// <summary>Changes one ability back to the value in the original backup.</summary>
     public void RevertAbility(int species, int slot, string backupRoot)
     {
         if (!IsValidSpecies(species) || slot is not (1 or 2))
@@ -709,8 +699,8 @@ public sealed class Gen3Rom
     }
 
     /// <summary>
-    /// 这个编号还是原版的那个招式：效果和属性都和原版一样。
-    /// 改版会把原版编号换成别的招式（龙卷风 → 飞叶风暴；无理取闹 → 诡计，同属性但效果不同），这时为 false。
+    /// This ID is still the vanilla move: effect and type both match vanilla.
+    /// Hacks replace vanilla IDs with other moves (Twister → Leaf Storm; Torment → Nasty Plot, same type but different effect); then this is false.
     /// </summary>
     public bool IsVanillaMove(int move) =>
         move > 0 && move < VanillaMoveEffects.Length && move < MoveCount
@@ -726,7 +716,7 @@ public sealed class Gen3Rom
     public IEnumerable<(int Id, string Name)> AllItems() =>
         Enumerable.Range(1, ItemCount - 1).Where(i => _items[i] is not null).Select(i => (i, _items[i]!));
 
-    /// <summary>升到这个等级时会的最后 4 个招式。</summary>
+    /// <summary>The last 4 moves known when reaching this level.</summary>
     public ushort[] LevelUpMoves(int species, int level)
     {
         if (_learnsets is null || (uint)species >= (uint)_learnsets.Length)

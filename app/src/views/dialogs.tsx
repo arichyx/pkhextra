@@ -21,7 +21,7 @@ import { rpc, type RomEdit } from "@/lib/api";
 import { type Lang, useLang, useT } from "@/lib/i18n";
 import { deletePokemon, fail, patchRomAbility, revertRomEdit, save, setKeepBackups, setLanguage, useApp } from "@/lib/store";
 
-/** DeSmuME 正在用这个存档运行游戏时，保存前确认一下。 */
+/** Confirms before saving while DeSmuME is running a game with this save. */
 export function SaveConfirmDialog() {
   const ask = useApp((s) => s.saveConfirm);
   const t = useT();
@@ -51,7 +51,7 @@ export function SaveConfirmDialog() {
   );
 }
 
-/** 关窗口 / ⌘Q 时还有没保存的修改。 */
+/** Unsaved changes remain when closing the window / ⌘Q. */
 export function QuitDialog() {
   const open = useApp((s) => s.quitPrompt);
   const t = useT();
@@ -150,7 +150,7 @@ export function DeleteDialog() {
   );
 }
 
-/** 三代改版：换成种类没有的特性要改 ROM，说清楚影响范围再改。 */
+/** Gen 3 hacks: switching to an ability the species doesn't have edits the ROM; state the impact before doing it. */
 export function RomAbilityDialog() {
   const ask = useApp((s) => s.romAbilityAsk);
   const t = useT();
@@ -211,7 +211,7 @@ export function RomAbilityDialog() {
   );
 }
 
-/** 三代改版：ROM 里改过的特性，可以一条一条撤回。 */
+/** Gen 3 hacks: abilities changed in the ROM can be reverted one by one. */
 export function RomEditsDialog() {
   const open = useApp((s) => s.romEditsOpen);
   const romName = useApp((s) => s.info?.rom?.name);
@@ -306,7 +306,7 @@ export function SettingsDialog() {
         </DialogHeader>
         <FieldGroup>
           <Field>
-            {/* 两种语言都写上，看不懂当前语言的人也能找到 */}
+            {/* Written in both languages so someone who can't read the current one can still find it */}
             <FieldLabel>界面语言 · Language</FieldLabel>
             <ToggleGroup
               type="single"

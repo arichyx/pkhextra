@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 namespace PKHeXtra.Core;
 
 /// <summary>
-/// 改版 ROM 的编号 → 官方名字对照表（sidecar/Resources/hacks/*.json，每条都用数据核对过，见 tools/hackmap）。
-/// 只在 ROM 同一编号的名字和表里一致时才用这一条；对不上返回 null，调用方退回按名字猜。
+/// ROM-hack ID → official name tables (sidecar/Resources/hacks/*.json, each entry checked against data; see tools/hackmap).
+/// An entry is used only when the ROM's name at the same ID matches the table; otherwise returns null and the caller falls back to guessing by name.
 /// </summary>
 public sealed class HackMap
 {
@@ -48,13 +48,13 @@ public sealed class HackMap
             }
             catch
             {
-                // 表坏了就当没有，退回按名字猜
+                // A broken table is treated as missing; fall back to guessing by name
             }
         }
         return maps;
     });
 
-    /// <summary>招式名字对得上最多的那份对照表（至少八成对得上才算是这个改版）。</summary>
+    /// <summary>The table whose names match the ROM's move names the most (at least 80% must match to count as this hack).</summary>
     public static HackMap? For(Gen3Rom rom)
     {
         var names = rom.AllMoves().ToDictionary(x => x.Id, x => x.Name);
@@ -70,7 +70,7 @@ public sealed class HackMap
         return bestRatio >= 0.8 ? best : null;
     }
 
-    /// <summary>官方名字。null：表里没有这一条，或者 ROM 里这个编号的名字和表里不一样；空字符串：改版自创。</summary>
+    /// <summary>The official name. null: the table has no entry, or the ROM's name at this ID differs from the table; empty string: hack-original.</summary>
     public string? Move(int id, string romName) => Get(_moves, id, romName);
 
     /// <inheritdoc cref="Move"/>

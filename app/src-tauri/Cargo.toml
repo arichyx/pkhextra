@@ -1,7 +1,7 @@
 [package]
-name = "PKHeXtra"   # 开发版没有打包，Dock 和菜单栏直接显示可执行文件名，所以用大小写正确的名字
+name = "PKHeXtra"   # The dev build isn't packaged, so the Dock and menu bar show the executable name directly; hence the correctly capitalized name
 version = "0.2.0"
-description = "PKHeXtra — 宝可梦存档编辑器"
+description = "PKHeXtra — Pokémon save editor"
 edition = "2024"
 
 [lib]

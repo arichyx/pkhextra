@@ -1,5 +1,5 @@
-//! 很薄的一层：拉起 C# 后台进程（pkhex-sidecar），把前端的请求按行转成 JSON 发过去。
-//! 存档的所有逻辑都在 C# 那边（PKHeX.Core）。
+//! A very thin layer: starts the C# backend process (pkhex-sidecar) and forwards the frontend's requests to it as JSON lines.
+//! All save logic lives on the C# side (PKHeX.Core).
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -19,9 +19,9 @@ struct Sidecar {
     stdin: ChildStdin,
     pending: Pending,
     alive: Arc<AtomicBool>,
-    /// 主动换掉的（开发时换新版后台）：退出时不通知前端
+    /// Swapped on purpose (the dev build switching to a new backend): don't notify the frontend on exit
     retired: Arc<AtomicBool>,
-    /// 开发时：启动时 PKHEX_SIDECAR 实际指向的文件
+    /// Dev: the file PKHEX_SIDECAR actually pointed to at startup
     dev_target: Option<PathBuf>,
 }
 
@@ -29,22 +29,22 @@ struct Sidecar {
 struct Bridge {
     sidecar: Mutex<Option<Sidecar>>,
     next_id: AtomicU64,
-    /// 存档有没有没保存的修改（每次响应都会带上）。退出时用来拦一下。
+    /// Whether the save has unsaved changes (carried by every response). Used to block quitting.
     dirty: Arc<AtomicBool>,
-    /// 用户已经确认“不保存直接退出”。
+    /// The user confirmed "quit without saving".
     force_quit: AtomicBool,
 }
 
-/// 开发时 PKHEX_SIDECAR 现在指向的文件（dev.sh 编译新版后台后会把 current 链接换到新目录）。
+/// Dev: the file PKHEX_SIDECAR points to now (`just sidecar` moves the current link to the new folder after building a new backend).
 fn dev_target() -> Option<PathBuf> {
     std::env::var("PKHEX_SIDECAR").ok().map(|p| std::fs::canonicalize(&p).unwrap_or_else(|_| PathBuf::from(p)))
 }
 
-/// 找后台进程：开发时可以用 PKHEX_SIDECAR 指向 .dll 或可执行文件；
-/// 打包后它就在主程序旁边（Contents/MacOS/pkhex-sidecar）。
+/// Finds the backend process: in dev, PKHEX_SIDECAR can point to a .dll or an executable;
+/// once packaged it sits next to the main program (Contents/MacOS/pkhex-sidecar).
 fn sidecar_command() -> Result<Command, String> {
     if let Some(path) = dev_target() {
-        let path = path.to_string_lossy().into_owned(); // 用实际路径，换新版时旧进程不受影响
+        let path = path.to_string_lossy().into_owned(); // use the real path so the old process is unaffected when swapping to a new build
         if path.ends_with(".dll") {
             let mut cmd = Command::new("dotnet");
             cmd.arg(path);
@@ -53,10 +53,10 @@ fn sidecar_command() -> Result<Command, String> {
         return Ok(Command::new(path));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let dir = exe.parent().ok_or("找不到程序目录")?;
+    let dir = exe.parent().ok_or("Cannot find the program folder")?;
     let path: PathBuf = dir.join("pkhex-sidecar");
     if !path.exists() {
-        return Err(format!("找不到后台进程：{}", path.display()));
+        return Err(format!("Cannot find the backend process: {}", path.display()));
     }
     Ok(Command::new(path))
 }
@@ -67,9 +67,9 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
-        .map_err(|e| format!("后台进程启动失败：{e}"))?;
-    let stdin = child.stdin.take().ok_or("没有 stdin")?;
-    let stdout = child.stdout.take().ok_or("没有 stdout")?;
+        .map_err(|e| format!("Failed to start the backend process: {e}"))?;
+    let stdin = child.stdin.take().ok_or("no stdin")?;
+    let stdout = child.stdout.take().ok_or("no stdout")?;
     let pending: Pending = Arc::default();
     let alive = Arc::new(AtomicBool::new(true));
     let retired = Arc::new(AtomicBool::new(false));
@@ -79,7 +79,7 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
             let Ok(msg) = serde_json::from_str::<Value>(&line) else {
-                eprintln!("[sidecar] 看不懂的输出：{line}");
+                eprintln!("[sidecar] unrecognized output: {line}");
                 continue;
             };
             if let Some(d) = msg.get("dirty").and_then(Value::as_bool)
@@ -92,10 +92,10 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
                 let _ = tx.send(msg);
             }
         }
-        // 进程没了：所有等待中的请求都报错
+        // The process is gone: fail every pending request
         a.store(false, Ordering::SeqCst);
         for (_, tx) in p.lock().unwrap().drain() {
-            let _ = tx.send(json!({ "error": { "message": "后台进程意外退出了" } }));
+            let _ = tx.send(json!({ "error": { "message": "The backend process exited unexpectedly" } }));
         }
         if !r.load(Ordering::SeqCst) {
             dirty.store(false, Ordering::SeqCst);
@@ -106,14 +106,14 @@ fn spawn(app: &AppHandle, dirty: Arc<AtomicBool>) -> Result<Sidecar, String> {
     Ok(Sidecar { child, stdin, pending, alive, retired, dev_target: dev_target() })
 }
 
-/// 前端唯一的入口：rpc("open", {path})。返回原样的响应 {result | error, dirty}。
+/// The frontend's only entry point: rpc("open", {path}). Returns the response as is: {result | error, dirty}.
 #[tauri::command]
 async fn rpc(app: AppHandle, bridge: tauri::State<'_, Bridge>, method: String, params: Option<Value>) -> Result<Value, String> {
     let id = bridge.next_id.fetch_add(1, Ordering::SeqCst) + 1;
     let (tx, rx) = oneshot::channel();
     {
         let mut guard = bridge.sidecar.lock().unwrap();
-        // 开发时编译了新版后台：在打开存档时换上（这时没有没保存的修改）
+        // A new backend was built in dev: switch to it when a save is opened (there are no unsaved changes then)
         let outdated = method == "open" && guard.as_ref().is_some_and(|s| s.dev_target.is_some() && s.dev_target != dev_target());
         if outdated || guard.as_ref().is_none_or(|s| !s.alive.load(Ordering::SeqCst)) {
             if let Some(mut old) = guard.take() {
@@ -128,33 +128,33 @@ async fn rpc(app: AppHandle, bridge: tauri::State<'_, Bridge>, method: String, p
         let line = json!({ "id": id, "method": method, "params": params.unwrap_or(json!({})) }).to_string();
         if let Err(e) = writeln!(sc.stdin, "{line}").and_then(|_| sc.stdin.flush()) {
             sc.pending.lock().unwrap().remove(&id);
-            return Err(format!("发不出请求：{e}"));
+            return Err(format!("Failed to send the request: {e}"));
         }
     }
-    rx.await.map_err(|_| "后台进程没有回应".to_string())
+    rx.await.map_err(|_| "The backend process did not respond".to_string())
 }
 
-/// 让前端能显示这个文件夹里的图片（用户自己选的 PKHeX 精灵图目录）。
+/// Lets the frontend display images in this folder (the sprite folder).
 #[tauri::command]
 fn allow_asset_dir(app: AppHandle, path: String) -> Result<(), String> {
     app.asset_protocol_scope().allow_directory(&path, true).map_err(|e| e.to_string())
 }
 
-/// 用户确认不保存，直接退出。
+/// The user confirmed: quit without saving.
 #[tauri::command]
 fn force_quit(app: AppHandle, bridge: tauri::State<'_, Bridge>) {
     bridge.force_quit.store(true, Ordering::SeqCst);
     app.exit(0);
 }
 
-/// 调试用：前端把信息打到终端。
+/// Debug: the frontend prints information to the terminal.
 #[cfg(debug_assertions)]
 #[tauri::command]
 fn debug_log(msg: String) {
     eprintln!("[ui] {msg}");
 }
 
-/// 调试用：PKHEX_EVAL_FILE 指向的 JS 文件一变，就在页面里执行一次（只在 debug 构建里有）。
+/// Debug: whenever the JS file PKHEX_EVAL_FILE points to changes, run it in the page once (debug builds only).
 #[cfg(debug_assertions)]
 fn watch_eval_file(app: AppHandle) {
     let Ok(path) = std::env::var("PKHEX_EVAL_FILE") else { return };
@@ -207,11 +207,11 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("启动失败");
+        .expect("failed to start");
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { api, code, .. } => {
-            // code 为 None 表示用户按了 ⌘Q / 关掉最后一个窗口
+            // code is None when the user pressed ⌘Q / closed the last window
             if code.is_none() && should_block_quit(app) {
                 api.prevent_exit();
                 let _ = app.emit("quit-requested", ());
